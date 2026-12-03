@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Prototipo de referencia (React 18 + Babel en navegador), no es código del proyecto.
+    "references/**",
   ]),
 ]);
 
