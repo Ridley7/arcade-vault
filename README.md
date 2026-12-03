@@ -15,4 +15,10 @@ https://github.com/Klerith/fernando-skills
 npx skills@latest add Klerith/fernando-skills
 ```
 
-Test
+## Comandos
+
+- `npm run dev` — dev server en http://localhost:3000
+- `npm run build` — build de producción (también valida tipos)
+- `npm run start` — sirve el build
+- `npm run lint` — ESLint 10 flat config (`eslint-config-next` core-web-vitals + typescript)
+- Type-check sin build: `npx tsc --noEmit`

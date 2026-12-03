@@ -6,13 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Proyecto recién creado con `create-next-app` (plantilla por defecto aún en `app/page.tsx`). No hay tests ni test runner configurados. No es repo git todavía.
 
-## Comandos
-
-- `npm run dev` — dev server en http://localhost:3000
-- `npm run build` — build de producción (también valida tipos)
-- `npm run start` — sirve el build
-- `npm run lint` — ESLint 10 flat config (`eslint-config-next` core-web-vitals + typescript)
-- Type-check sin build: `npx tsc --noEmit`
+## Skills
+Usa siempre /frontend-design para diseñar la interfaz de usuario.
 
 ## Stack
 
