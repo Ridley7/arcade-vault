@@ -63,6 +63,11 @@ body {
 
 button, input, select { font: inherit; color: inherit; }
 
+/* Restaura defaults del navegador que el preflight de Tailwind elimina (paridad con la referencia) */
+h1, h2, h3, h4, h5, h6 { font-weight: bold; }
+input { padding: 1px 2px; }
+button { text-align: center; }
+
 a { color: inherit; text-decoration: none; }
 
 /* ===== background: perspective grid + scanlines + vignette ===== */
@@ -192,6 +197,8 @@ a { color: inherit; text-decoration: none; }
 .av-nav .coin-counter .coin { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff8b0, #f5ff00 60%, #b0b800); box-shadow: 0 0 8px var(--yellow); }
 .av-nav .auth-btn { margin-left: 16px; }
 .av-nav .hamburger { display: none; }
+/* "≡" no existe en Press Start 2P: saltar el "Fallback" de next/font para caer en system-ui como la referencia */
+.av-nav .hamburger { font-family: "Press Start 2P", system-ui, monospace; }
 
 @media (max-width: 840px) {
   .av-nav { padding: 12px 16px; }
@@ -233,6 +240,7 @@ a { color: inherit; text-decoration: none; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  text-align: center;
   gap: 10px;
   padding: 12px 20px;
   font-family: var(--pixel);
