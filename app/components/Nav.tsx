@@ -34,6 +34,9 @@ export function Nav() {
           <Link href="/salon" className={cls("/salon")}>
             Salón de la Fama
           </Link>
+          <Link href="/acerca" className={cls("/acerca")}>
+            Acerca de
+          </Link>
         </div>
         <div className="spacer" />
         <div className="coin-counter">
@@ -65,6 +68,9 @@ export function Nav() {
         </Link>
         <Link href="/salon" className={cls("/salon")} onClick={close}>
           Salón de la Fama
+        </Link>
+        <Link href="/acerca" className={cls("/acerca")} onClick={close}>
+          Acerca de
         </Link>
         <Link href="/login" className={cls("/login")} onClick={close}>
           {user ? "Cuenta" : "Iniciar Sesión"}
