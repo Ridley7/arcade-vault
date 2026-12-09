@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ContactForm } from "@/app/components/about/ContactForm";
 import { HighlightIcon, type HighlightKind } from "@/app/components/about/HighlightIcon";
 import { Reveal } from "@/app/components/home/Reveal";
 
@@ -72,7 +73,7 @@ export default function AcercaPage() {
               </div>
             </div>
           </div>
-          {/* Columna derecha: ContactForm (paso 6) */}
+          <ContactForm />
         </div>
       </section>
     </div>
