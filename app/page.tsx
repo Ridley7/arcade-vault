@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { GAMES } from "./data/games";
-import { FEATURES } from "./data/home";
+import { FAQ, FEATURES, HOME_STATS, RECENT_SCORES, TOP_PLAYERS } from "./data/home";
 import { FeatureIcon } from "./components/home/FeatureIcon";
 import { FloatingSilhouettes } from "./components/home/FloatingSilhouettes";
 import { MiniCard } from "./components/home/MiniCard";
@@ -75,6 +75,121 @@ export default function Home() {
             VER TODOS LOS JUEGOS →
           </Link>
         </div>
+      </section>
+
+      {/* STATS */}
+      <section className="home-stats reveal">
+        <div className="stats-inner">
+          {HOME_STATS.map((st, i) => (
+            <div key={st.u} className="stat-block" style={{ transitionDelay: `${i * 90}ms` }}>
+              <div className="stat-n neon-yellow">{st.n}</div>
+              <div className="stat-u pixel">{st.u}</div>
+              <div className="stat-s">{st.s}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* // 03 — ACTIVIDAD */}
+      <section className="home-section reveal">
+        <div className="section-head">
+          <div className="kicker pixel neon-yellow">{"// 03"}</div>
+          <h2 className="section-title">ACTIVIDAD EN VIVO</h2>
+          <div className="section-rule" />
+        </div>
+        <div className="activity-grid">
+          <div className="activity-card">
+            <div className="ac-head">
+              <div className="ac-title pixel">▸ ÚLTIMAS PUNTUACIONES</div>
+            </div>
+            <div className="ticker">
+              {RECENT_SCORES.map((r, i) => (
+                <div key={i} className="tick-row" style={{ animationDelay: `${i * 60}ms` }}>
+                  <span className={"tk-p neon-" + r.color}>{r.player}</span>
+                  <span className="tk-mid">▸ {r.game}</span>
+                  <span className="tk-s">+{r.score.toLocaleString("es-ES")}</span>
+                  <span className="tk-t">{r.ago}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="activity-card">
+            <div className="ac-head">
+              <div className="ac-title pixel neon-magenta">▸ TOP JUGADORES · HOY</div>
+              <Link href="/salon" className="lb-link">
+                VER SALÓN →
+              </Link>
+            </div>
+            <div className="top-list">
+              {TOP_PLAYERS.map((r, i) => (
+                <div key={r.rank} className={"top-row" + (i < 3 ? ` top${i + 1}` : "")}>
+                  <span className="tp-rk">#{String(r.rank).padStart(2, "0")}</span>
+                  <span className="tp-bar">
+                    <span className="tp-fill" style={{ width: `${100 - i * 16}%` }} />
+                  </span>
+                  <span className="tp-p">{r.player}</span>
+                  <span className="tp-s">{r.score.toLocaleString("es-ES")}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* // 04 — PRECIOS */}
+      <section className="home-section reveal">
+        <div className="section-head">
+          <div className="kicker pixel neon-green">{"// 04"}</div>
+          <h2 className="section-title">PRECIOS</h2>
+          <div className="section-rule" />
+        </div>
+        <div className="pricing-grid">
+          <div className="price-card">
+            <div className="pc-label pixel">PLAN ÚNICO</div>
+            <div className="pc-name pixel">JUGADOR VAULT</div>
+            <div className="pc-amount">
+              <span className="pc-amount-n">$0</span>
+              <span className="pc-amount-u">/ SIEMPRE</span>
+            </div>
+            <div className="pc-tag">SIN TRUCOS · SIN LETRA PEQUEÑA</div>
+            <ul className="pc-list">
+              <li>✔ Acceso a todos los juegos</li>
+              <li>✔ Ranking global y salón de la fama</li>
+              <li>✔ Sin anuncios entre partidas</li>
+              <li>✔ Guarda tus puntuaciones</li>
+              <li>✔ Nuevos juegos cada mes</li>
+              <li>✔ Funciona en cualquier navegador</li>
+            </ul>
+            <Link href="/login" className="btn xl pulse w-full">
+              EMPEZAR GRATIS →
+            </Link>
+            <div className="pc-foot">No pedimos tarjeta. Nunca lo haremos.</div>
+            <div className="pc-stamp pixel">
+              FREE
+              <br />
+              PLAY
+            </div>
+          </div>
+
+          <div className="pricing-faq">
+            {FAQ.map((f) => (
+              <div key={f.q} className="faq-item">
+                <div className="faq-q pixel">{f.q}</div>
+                <div className="faq-a">{f.a}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA FINAL */}
+      <section className="home-final reveal">
+        <h2 className="final-title pixel">¿LISTO PARA JUGAR?</h2>
+        <Link href="/juegos" className="btn xl pulse final-cta">
+          INSERTAR MONEDA →
+        </Link>
+        <div className="final-tag">Gratis. Sin registro obligatorio. Empieza en segundos.</div>
       </section>
     </div>
   );
