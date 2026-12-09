@@ -11,7 +11,7 @@ export function Nav() {
   const [open, setOpen] = useState(false);
 
   const isActive = (href: string) =>
-    href === "/" ? pathname === "/" || pathname.startsWith("/juegos") : pathname.startsWith(href);
+    href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
   const cls = (href: string) => (isActive(href) ? "active" : "");
   const close = () => setOpen(false);
 
@@ -26,6 +26,9 @@ export function Nav() {
         </Link>
         <div className="links">
           <Link href="/" className={cls("/")}>
+            Inicio
+          </Link>
+          <Link href="/juegos" className={cls("/juegos")}>
             Biblioteca
           </Link>
           <Link href="/salon" className={cls("/salon")}>
@@ -55,6 +58,9 @@ export function Nav() {
       <aside className={"av-mobile-panel" + (open ? " open" : "")}>
         <div className="pixel neon-cyan mb-4 text-[11px]">MENÚ</div>
         <Link href="/" className={cls("/")} onClick={close}>
+          Inicio
+        </Link>
+        <Link href="/juegos" className={cls("/juegos")} onClick={close}>
           Biblioteca
         </Link>
         <Link href="/salon" className={cls("/salon")} onClick={close}>
