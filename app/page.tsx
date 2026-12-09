@@ -4,10 +4,12 @@ import { FAQ, FEATURES, HOME_STATS, RECENT_SCORES, TOP_PLAYERS } from "./data/ho
 import { FeatureIcon } from "./components/home/FeatureIcon";
 import { FloatingSilhouettes } from "./components/home/FloatingSilhouettes";
 import { MiniCard } from "./components/home/MiniCard";
+import { Reveal } from "./components/home/Reveal";
 
 export default function Home() {
   return (
     <div className="home fade-in">
+      <Reveal />
       {/* HERO */}
       <section className="home-hero">
         <FloatingSilhouettes />
