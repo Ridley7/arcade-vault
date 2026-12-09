@@ -1,6 +1,6 @@
 # SPEC 03 — Página Acerca de con formulario de contacto vía Resend
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 02
 > **Fecha:** 2026-12-09
 > **Objetivo:** Implementar en `/acerca` la página de `references/templates/home-about/about.jsx`, enlazarla en el Nav y enviar el formulario de contacto por correo con Resend.

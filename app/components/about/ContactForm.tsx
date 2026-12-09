@@ -7,7 +7,32 @@ import type { ContactField, ContactState, ContactValues } from "@/app/lib/contac
 const EMPTY: ContactValues = { name: "", email: "", msg: "" };
 const IDLE: ContactState = { status: "idle" };
 
-export function ContactForm({ initialValues = EMPTY }: { initialValues?: ContactValues }) {
+// Remonta el formulario con un `key` nuevo para resetear useActionState
+// ("ENVIAR OTRO MENSAJE" → vacío, "REINTENTAR" → con los valores escritos).
+export function ContactForm() {
+  const [mount, setMount] = useState({ key: 0, values: EMPTY });
+  const remount = (values: ContactValues) => setMount((m) => ({ key: m.key + 1, values }));
+  return <ContactFormInner key={mount.key} initialValues={mount.values} onRemount={remount} />;
+}
+
+function TermBar() {
+  return (
+    <div className="term-bar">
+      <span className="dot r" />
+      <span className="dot y" />
+      <span className="dot g" />
+      <span className="term-title">VAULT-OS // TERMINAL</span>
+    </div>
+  );
+}
+
+function ContactFormInner({
+  initialValues,
+  onRemount,
+}: {
+  initialValues: ContactValues;
+  onRemount: (values: ContactValues) => void;
+}) {
   const [form, setForm] = useState<ContactValues>(initialValues);
   const [shake, setShake] = useState(false);
 
@@ -41,6 +66,60 @@ export function ContactForm({ initialValues = EMPTY }: { initialValues?: Contact
         {errors[field]}
       </span>
     ) : null;
+
+  if (state.status === "sent") {
+    return (
+      <div className="contact-form">
+        <div className="terminal-success">
+          <TermBar />
+          <div className="term-body">
+            <div className="line">
+              <span className="prompt">vault@arcade:~$</span> ./send_message --to=team
+            </div>
+            <div className="line dim">[OK] Conectando con servidor…</div>
+            <div className="line dim">[OK] Validando contenido…</div>
+            <div className="line dim">[OK] Transmitiendo paquete…</div>
+            <div className="line success">
+              &gt; MENSAJE RECIBIDO. TE RESPONDEREMOS PRONTO. GRACIAS, {state.name.toUpperCase()}.
+              <span className="caret">_</span>
+            </div>
+            <div className="mt-[18px]">
+              <button className="btn ghost" type="button" onClick={() => onRemount(EMPTY)}>
+                ENVIAR OTRO MENSAJE
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (state.status === "error") {
+    const { values } = state;
+    return (
+      <div className="contact-form" role="alert">
+        <div className="terminal-success">
+          <TermBar />
+          <div className="term-body">
+            <div className="line">
+              <span className="prompt">vault@arcade:~$</span> ./send_message --to=team
+            </div>
+            <div className="line dim">[OK] Conectando con servidor…</div>
+            <div className="line err">[ERR] Transmisión fallida.</div>
+            <div className="line err">
+              &gt; NO SE PUDO ENVIAR EL MENSAJE. INTÉNTALO DE NUEVO.
+              <span className="caret">_</span>
+            </div>
+            <div className="mt-[18px]">
+              <button className="btn ghost" type="button" onClick={() => onRemount(values)}>
+                REINTENTAR
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form className={"contact-form" + (shake ? " shake" : "")} action={formAction} onSubmit={onSubmit}>
