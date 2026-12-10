@@ -24,3 +24,13 @@ Usa siempre /frontend-design para diseñar la interfaz de usuario.
 - Tailwind v4: config CSS-first en `app/globals.css` (`@import "tailwindcss"` + `@theme inline`); no hay `tailwind.config.*`. Tokens `background`/`foreground` y fuentes Geist (`--font-geist-sans/mono`, cargadas con `next/font` en `app/layout.tsx`).
 - Layout usa el tipo global `LayoutProps<"/">` (typed routes generados por Next en `.next/types`).
 - Alias de import: `@/*` → raíz del proyecto.
+
+## Supabase
+
+- Proyecto cloud. Variables en `.env.local`: `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...`, nunca la secret key). Leerlas siempre con `getSupabaseEnv()` de `app/lib/supabase/env.ts`. Tras cambiarlas, reiniciar `npm run dev` o repetir `npm run build`.
+- La app no usa `SUPABASE_PASS` (contraseña de Postgres).
+- Qué cliente usar:
+  - Client Components: `createClient()` de `@/app/lib/supabase/client`.
+  - Server Components, Server Actions y Route Handlers: `await createClient()` de `@/app/lib/supabase/server`. Crear uno por petición, nunca en una variable de módulo. Lee cookies: con `cacheComponents`, en Server Components va dentro de `<Suspense>` y no se puede usar en `"use cache"`.
+- Verificar la conexión: `GET /api/health/supabase` → 200 `{"ok":true}` o 503 `{"ok":false}` (motivo en la consola del servidor). Comprueba URL, key y red, no Postgres.
+- Migraciones: se aplican con el MCP de Supabase (aún sin configurar) y su SQL se guarda también en `supabase/migrations/`.
