@@ -1,6 +1,6 @@
 # SPEC 04 — Conexión de la app con Supabase
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01
 > **Fecha:** 2026-12-10
 > **Objetivo:** Conectar la app Next.js al proyecto Supabase cloud existente mediante clientes de navegador y servidor, con un endpoint que verifica la conexión.
