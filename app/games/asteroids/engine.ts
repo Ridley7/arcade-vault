@@ -1,4 +1,5 @@
 // Port de references/started-games/02-asteroids/game.js
+import { isForeignKey, SCROLL_KEYS } from "../keyboard";
 import type { GameCanvasProps, GameStats } from "../types";
 
 export interface AsteroidsEngine {
@@ -24,17 +25,11 @@ const POWERUP_DURATION = 5;
 const POWERUP_TTL = 12;
 const TRIPLE_SPREAD = 0.18;
 
-const GAME_KEYS: Keys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"]);
-
 // ── Utils ─────────────────────────────────────────────────────────────────────
 const wrap = (v: number, max: number) => ((v % max) + max) % max;
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const randInt = (min: number, max: number) => Math.floor(rand(min, max + 1));
-
-function isTextField(target: EventTarget | null) {
-  return target instanceof HTMLElement && (target.isContentEditable || target.matches("input, textarea, select"));
-}
 
 // ── Bala ──────────────────────────────────────────────────────────────────────
 class Bullet {
@@ -358,7 +353,7 @@ export function createAsteroidsEngine(
   let shotQueued = false;
 
   function onKeyDown(e: KeyboardEvent) {
-    if (!GAME_KEYS.has(e.code) || e.ctrlKey || e.altKey || e.metaKey || isTextField(e.target)) return;
+    if (!SCROLL_KEYS.has(e.code) || isForeignKey(e)) return;
     e.preventDefault();
     // e.repeat: un Espacio ya pulsado al empezar o reanudar no dispara
     if (e.code === "Space" && !e.repeat && !keys.has("Space")) shotQueued = true;

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { Game } from "@/app/data/games";
+import { isForeignKey, SCROLL_KEYS } from "@/app/games/keyboard";
 import { GAME_REGISTRY } from "@/app/games/registry";
 import type { GamePhase, GameStats } from "@/app/games/types";
 import { useAuth } from "./AuthProvider";
@@ -28,7 +29,7 @@ export function GamePlayer({ game }: { game: Game }) {
   const simulated = !realGame;
   // juntos: el nivel sube en el mismo tick en que el score cruza el umbral
   const [stats, setStats] = useState(INITIAL_STATS);
-  const [phase, setPhase] = useState<GamePhase>("playing");
+  const [phase, setPhase] = useState<GamePhase>(simulated ? "playing" : "ready");
   // null = aún no editado: usa el nombre de la sesión (o INVITADO)
   const [nameInput, setNameInput] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -46,6 +47,18 @@ export function GamePlayer({ game }: { game: Game }) {
     }, 220);
     return () => clearInterval(t);
   }, [simulated, phase]);
+
+  // Pantalla previa: Espacio empieza la partida
+  useEffect(() => {
+    if (phase !== "ready") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!SCROLL_KEYS.has(e.code) || isForeignKey(e)) return;
+      e.preventDefault();
+      if (e.code === "Space" && !e.repeat) setPhase("playing");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [phase]);
 
   const restart = () => {
     setStats(INITIAL_STATS);
@@ -80,10 +93,18 @@ export function GamePlayer({ game }: { game: Game }) {
           </div>
         </div>
         <div className="hud-actions">
-          <button className="btn yellow" onClick={togglePause}>
+          <button
+            className="btn yellow disabled:pointer-events-none disabled:opacity-35"
+            disabled={phase === "ready"}
+            onClick={togglePause}
+          >
             {phase === "paused" ? "REANUDAR" : "PAUSA"}
           </button>
-          <button className="btn magenta" onClick={() => setPhase("over")}>
+          <button
+            className="btn magenta disabled:pointer-events-none disabled:opacity-35"
+            disabled={phase === "ready"}
+            onClick={() => setPhase("over")}
+          >
             FIN
           </button>
           <Link href={`/juegos/${game.id}`} className="btn ghost">
@@ -92,7 +113,10 @@ export function GamePlayer({ game }: { game: Game }) {
         </div>
       </div>
 
-      <div className="crt">
+      <div
+        className={phase === "ready" ? "crt cursor-pointer" : "crt"}
+        onClick={phase === "ready" ? () => setPhase("playing") : undefined}
+      >
         <div className="crt-screen">
           {realGame ? (
             <realGame.Canvas phase={phase} onStats={setStats} onGameOver={() => setPhase("over")} />
@@ -103,6 +127,28 @@ export function GamePlayer({ game }: { game: Game }) {
               <div className="enemy e2" />
               <div className="enemy e3" />
               <div className="player-ship" />
+            </div>
+          )}
+          {realGame && phase === "ready" && (
+            <div className="crt-content flex-col gap-[clamp(16px,4vw,48px)]">
+              <dl className="mono m-0 grid grid-cols-2 items-center gap-x-[clamp(12px,2vw,24px)] gap-y-[clamp(6px,1.4vw,16px)] text-[clamp(10px,1.5vw,16px)] text-ink">
+                {realGame.controls.map(({ keys, action }) => (
+                  <Fragment key={keys}>
+                    <dt className="flex justify-end gap-1.5">
+                      {keys.split(" ").map((k) => (
+                        <kbd key={k} className="mono min-w-[2.2em] border border-ink px-[0.6em] py-[0.2em] text-center">
+                          {k}
+                        </kbd>
+                      ))}
+                    </dt>
+                    <dd className="m-0 text-left">{action}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+              {/* El clic llega al .crt, que empieza la partida */}
+              <button className="pixel neon-yellow cursor-pointer text-[clamp(9px,1.6vw,18px)] motion-safe:animate-[blink_1.2s_steps(1)_infinite]">
+                PULSA ESPACIO PARA EMPEZAR
+              </button>
             </div>
           )}
           {phase === "paused" && (

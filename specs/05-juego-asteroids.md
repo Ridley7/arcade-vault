@@ -162,6 +162,7 @@ app/
   games/
     types.ts                      (nuevo)
     registry.ts                   (nuevo)
+    keyboard.ts                   (nuevo: filtro de teclas que comparten motor y GamePlayer)
     asteroids/
       engine.ts                   (nuevo: port de game.js)
       AsteroidsCanvas.tsx         (nuevo, "use client")
