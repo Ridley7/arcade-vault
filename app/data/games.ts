@@ -11,6 +11,7 @@ export interface Game {
   color: GameColor; // color del botón JUGAR
   best: number; // mejor puntuación global
   plays: string; // "12.4K"
+  controls?: string; // etiqueta de la ficha; si falta, "TECLADO / TÁCTIL"
 }
 
 export const GAMES: Game[] = [
@@ -70,15 +71,16 @@ export const GAMES: Game[] = [
     plays: "18.0K",
   },
   {
-    id: "rocas",
-    title: "ROCAS",
+    id: "asteroids",
+    title: "ASTEROIDS",
     short: "Pulveriza asteroides en gravedad cero.",
-    long: "Tu nave triangular flota en vacío absoluto. Dispara y rota para dividir rocas en fragmentos cada vez más pequeños. Cuidado con los OVNIs en el horizonte.",
+    long: "Tu nave triangular flota en vacío absoluto. Dispara y rota para dividir rocas en fragmentos cada vez más pequeños. Atrapa el power-up 3x para activar el disparo triple.",
     cat: "SHOOTER",
     cover: "cover-rocas",
     color: "yellow",
     best: 41200,
     plays: "15.6K",
+    controls: "TECLADO",
   },
   {
     id: "ranaria",

@@ -4,6 +4,9 @@ import { Leaderboard } from "@/app/components/Leaderboard";
 import { GAMES, getGame } from "@/app/data/games";
 import { seededScores } from "@/app/data/scores";
 
+// La navegación puede esperar a params: evita el aviso de Next en desarrollo
+export const instant = false;
+
 export function generateStaticParams() {
   return GAMES.map((g) => ({ id: g.id }));
 }
@@ -25,7 +28,7 @@ export default async function GameDetailPage({ params }: PageProps<"/juegos/[id]
           <div className="detail-tags">
             <span>{game.cat}</span>
             <span>1 JUGADOR</span>
-            <span>TECLADO / TÁCTIL</span>
+            <span>{game.controls ?? "TECLADO / TÁCTIL"}</span>
             <span>RETRO 1985</span>
           </div>
           <h2 className="neon-cyan">{game.title}</h2>
