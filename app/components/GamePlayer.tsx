@@ -60,6 +60,32 @@ export function GamePlayer({ game }: { game: Game }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [phase]);
 
+  // Tecla P, solo en juegos reales
+  useEffect(() => {
+    if (simulated || (phase !== "playing" && phase !== "paused")) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "p" || e.repeat || isForeignKey(e)) return;
+      setPhase(phase === "playing" ? "paused" : "playing");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [simulated, phase]);
+
+  // Pausa automática al cambiar de ventana o de pestaña. Nunca reanuda sola.
+  useEffect(() => {
+    if (simulated || phase !== "playing") return;
+    const onBlur = () => setPhase("paused");
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") setPhase("paused");
+    };
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [simulated, phase]);
+
   const restart = () => {
     setStats(INITIAL_STATS);
     setPhase("playing");

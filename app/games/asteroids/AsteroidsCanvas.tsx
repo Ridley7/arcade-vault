@@ -37,6 +37,8 @@ export function AsteroidsCanvas({ phase, onStats, onGameOver }: GameCanvasProps)
     if (phase === "playing") {
       if (prevPhase === "paused") engine.resume();
       else engine.start();
+      // Quita el foco del botón recién pulsado: si no, Espacio lo activaría
+      canvasRef.current?.focus({ preventScroll: true });
     } else if (phase === "paused") {
       engine.pause();
     } else if (phase === "over") {
@@ -49,8 +51,9 @@ export function AsteroidsCanvas({ phase, onStats, onGameOver }: GameCanvasProps)
       ref={canvasRef}
       width={CANVAS_WIDTH}
       height={CANVAS_HEIGHT}
+      tabIndex={-1}
       aria-label="Pantalla de juego de Asteroids"
-      className="absolute inset-0 block size-full"
+      className="absolute inset-0 block size-full outline-none"
     />
   );
 }
