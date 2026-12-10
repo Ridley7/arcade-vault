@@ -1,6 +1,6 @@
 # SPEC 05 — Juego real ASTEROIDS
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 02
 > **Fecha:** 2026-12-10
 > **Objetivo:** Portar el asteroids de `references/started-games/02-asteroids/` al Reproductor de Arcade Vault como primer juego real, en lugar de la simulación de ROCAS.
