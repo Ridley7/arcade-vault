@@ -169,7 +169,7 @@ app/
   components/GamePlayer.tsx       (modifica: fases, juego real o simulación)
   data/games.ts                   (modifica: entrada ASTEROIDS y campo controls)
   data/home.ts                    (modifica: "Rocas" → "Asteroids")
-  juegos/[id]/page.tsx            (modifica: etiqueta de controles)
+  juegos/[id]/page.tsx            (modifica: etiqueta de controles e `instant = false`)
   juegos/[id]/jugar/page.tsx      (modifica: lee params dentro de <Suspense>)
   globals.css                     (modifica: canvas y pantalla previa, si Tailwind no basta)
 ```
@@ -186,7 +186,7 @@ app/
 6. Añadir la pantalla previa, usando `/frontend-design` y las clases existentes del CRT.
 7. Añadir la tecla P, la pausa automática y la gestión del foco.
 8. Reiniciar la partida al salir de la ruta, con la limpieza de `useLayoutEffect` que describe `node_modules/next/dist/docs/app/guides/preserving-ui-state.md`.
-9. Ejecutar `npm run lint` y `npm run build`, y recorrer los criterios de aceptación en el navegador.
+9. Añadir `instant = false` a `app/juegos/[id]/page.tsx`, para quitar el mismo error de consola en la ficha. Ejecutar `npm run lint` y `npm run build`, y recorrer los criterios de aceptación en el navegador.
 
 ## Criterios de aceptación
 

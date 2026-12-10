@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import type { Game } from "@/app/data/games";
 import { isForeignKey, SCROLL_KEYS } from "@/app/games/keyboard";
 import { GAME_REGISTRY } from "@/app/games/registry";
@@ -21,6 +21,10 @@ function saveScore(entry: Omit<SavedScore, "at">) {
 }
 
 const INITIAL_STATS: GameStats = { score: 0, lives: 3, level: 1 };
+
+// Fuera de jugar y pausa no cambian nada
+const pausePhase = (p: GamePhase): GamePhase => (p === "playing" ? "paused" : p);
+const togglePhase = (p: GamePhase): GamePhase => (p === "paused" ? "playing" : pausePhase(p));
 
 export function GamePlayer({ game }: { game: Game }) {
   const { user } = useAuth();
@@ -65,7 +69,7 @@ export function GamePlayer({ game }: { game: Game }) {
     if (simulated || (phase !== "playing" && phase !== "paused")) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "p" || e.repeat || isForeignKey(e)) return;
-      setPhase(phase === "playing" ? "paused" : "playing");
+      setPhase(togglePhase);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -74,9 +78,9 @@ export function GamePlayer({ game }: { game: Game }) {
   // Pausa automática al cambiar de ventana o de pestaña. Nunca reanuda sola.
   useEffect(() => {
     if (simulated || phase !== "playing") return;
-    const onBlur = () => setPhase("paused");
+    const onBlur = () => setPhase(pausePhase);
     const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") setPhase("paused");
+      if (document.visibilityState === "hidden") setPhase(pausePhase);
     };
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -86,15 +90,21 @@ export function GamePlayer({ game }: { game: Game }) {
     };
   }, [simulated, phase]);
 
+  // Salir de la ruta abandona la partida. Next la oculta con <Activity> sin
+  // desmontarla, así que el estado sobreviviría: se reinicia al ocultarse.
+  useLayoutEffect(() => {
+    if (simulated) return;
+    return () => {
+      setStats(INITIAL_STATS);
+      setPhase("ready");
+      setSaved(false);
+    };
+  }, [simulated]);
+
   const restart = () => {
     setStats(INITIAL_STATS);
     setPhase("playing");
     setSaved(false);
-  };
-
-  // Solo alterna entre jugar y pausa: con la partida terminada no hace nada
-  const togglePause = () => {
-    setPhase((p) => (p === "playing" ? "paused" : p === "paused" ? "playing" : p));
   };
 
   return (
@@ -122,7 +132,7 @@ export function GamePlayer({ game }: { game: Game }) {
           <button
             className="btn yellow disabled:pointer-events-none disabled:opacity-35"
             disabled={phase === "ready"}
-            onClick={togglePause}
+            onClick={() => setPhase(togglePhase)}
           >
             {phase === "paused" ? "REANUDAR" : "PAUSA"}
           </button>

@@ -4,6 +4,9 @@ import { Leaderboard } from "@/app/components/Leaderboard";
 import { GAMES, getGame } from "@/app/data/games";
 import { seededScores } from "@/app/data/scores";
 
+// La navegación puede esperar a params: evita el aviso de Next en desarrollo
+export const instant = false;
+
 export function generateStaticParams() {
   return GAMES.map((g) => ({ id: g.id }));
 }
