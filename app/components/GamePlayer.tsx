@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Game } from "@/app/data/games";
+import type { GamePhase } from "@/app/games/types";
 import { useAuth } from "./AuthProvider";
 
 type SavedScore = { game: string; score: number; name: string; at: number };
@@ -24,8 +25,7 @@ export function GamePlayer({ game }: { game: Game }) {
   // score y nivel juntos: el nivel sube en el mismo tick en que el score cruza el umbral
   const [run, setRun] = useState(INITIAL_RUN);
   const [lives, setLives] = useState(3);
-  const [paused, setPaused] = useState(false);
-  const [over, setOver] = useState(false);
+  const [phase, setPhase] = useState<GamePhase>("playing");
   // null = aún no editado: usa el nombre de la sesión (o INVITADO)
   const [nameInput, setNameInput] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -34,7 +34,7 @@ export function GamePlayer({ game }: { game: Game }) {
   const { score, level } = run;
 
   useEffect(() => {
-    if (over || paused) return;
+    if (phase !== "playing") return;
     const t = setInterval(() => {
       setRun((r) => {
         const next = r.score + Math.floor(10 + Math.random() * 90);
@@ -42,14 +42,18 @@ export function GamePlayer({ game }: { game: Game }) {
       });
     }, 220);
     return () => clearInterval(t);
-  }, [over, paused]);
+  }, [phase]);
 
   const restart = () => {
     setRun(INITIAL_RUN);
     setLives(3);
-    setPaused(false);
-    setOver(false);
+    setPhase("playing");
     setSaved(false);
+  };
+
+  // Solo alterna entre jugar y pausa: con la partida terminada no hace nada
+  const togglePause = () => {
+    setPhase((p) => (p === "playing" ? "paused" : p === "paused" ? "playing" : p));
   };
 
   return (
@@ -74,10 +78,10 @@ export function GamePlayer({ game }: { game: Game }) {
           </div>
         </div>
         <div className="hud-actions">
-          <button className="btn yellow" onClick={() => setPaused((p) => !p)}>
-            {paused ? "REANUDAR" : "PAUSA"}
+          <button className="btn yellow" onClick={togglePause}>
+            {phase === "paused" ? "REANUDAR" : "PAUSA"}
           </button>
-          <button className="btn magenta" onClick={() => setOver(true)}>
+          <button className="btn magenta" onClick={() => setPhase("over")}>
             FIN
           </button>
           <Link href={`/juegos/${game.id}`} className="btn ghost">
@@ -95,7 +99,7 @@ export function GamePlayer({ game }: { game: Game }) {
             <div className="enemy e3" />
             <div className="player-ship" />
           </div>
-          {paused && (
+          {phase === "paused" && (
             <div className="crt-content z-5 bg-black/60">
               <div>
                 <div className="pixel neon-yellow text-[22px]">EN PAUSA</div>
@@ -113,7 +117,7 @@ export function GamePlayer({ game }: { game: Game }) {
         </div>
       </div>
 
-      {over && (
+      {phase === "over" && (
         <div className="modal-bd">
           <div className="modal">
             <h2>FIN DEL JUEGO</h2>
