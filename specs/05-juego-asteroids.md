@@ -169,6 +169,7 @@ app/
   data/games.ts                   (modifica: entrada ASTEROIDS y campo controls)
   data/home.ts                    (modifica: "Rocas" → "Asteroids")
   juegos/[id]/page.tsx            (modifica: etiqueta de controles)
+  juegos/[id]/jugar/page.tsx      (modifica: lee params dentro de <Suspense>)
   globals.css                     (modifica: canvas y pantalla previa, si Tailwind no basta)
 ```
 
@@ -180,7 +181,7 @@ app/
 2. Crear `app/games/types.ts` y portar `game.js` a `app/games/asteroids/engine.ts` con tipos estrictos. `npx tsc --noEmit` pasa y la app no cambia.
 3. Crear `AsteroidsCanvas.tsx`: crea el motor en un efecto, lo destruye en la limpieza y traduce `phase` a llamadas del motor. Crear `registry.ts`. `npx tsc --noEmit` pasa.
 4. Cambiar `paused` y `over` por `phase` en `GamePlayer`, conservando la simulación. Los 8 juegos se comportan igual que antes.
-5. Montar en `GamePlayer` el juego del registro y conectar `onStats`, `onGameOver`, FIN y JUGAR DE NUEVO. ASTEROIDS se puede jugar de principio a fin.
+5. Montar en `GamePlayer` el juego del registro y conectar `onStats`, `onGameOver`, FIN y JUGAR DE NUEVO. ASTEROIDS se puede jugar de principio a fin. Leer `params` dentro de `<Suspense>` en `app/juegos/[id]/jugar/page.tsx`, para quitar el error de consola que ya daba esa ruta en desarrollo.
 6. Añadir la pantalla previa, usando `/frontend-design` y las clases existentes del CRT.
 7. Añadir la tecla P, la pausa automática y la gestión del foco.
 8. Reiniciar la partida al salir de la ruta, con la limpieza de `useLayoutEffect` que describe `node_modules/next/dist/docs/app/guides/preserving-ui-state.md`.

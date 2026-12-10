@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Game } from "@/app/data/games";
-import type { GamePhase } from "@/app/games/types";
+import { GAME_REGISTRY } from "@/app/games/registry";
+import type { GamePhase, GameStats } from "@/app/games/types";
 import { useAuth } from "./AuthProvider";
 
 type SavedScore = { game: string; score: number; name: string; at: number };
@@ -18,35 +19,36 @@ function saveScore(entry: Omit<SavedScore, "at">) {
   } catch {}
 }
 
-const INITIAL_RUN = { score: 0, level: 1 };
+const INITIAL_STATS: GameStats = { score: 0, lives: 3, level: 1 };
 
 export function GamePlayer({ game }: { game: Game }) {
   const { user } = useAuth();
-  // score y nivel juntos: el nivel sube en el mismo tick en que el score cruza el umbral
-  const [run, setRun] = useState(INITIAL_RUN);
-  const [lives, setLives] = useState(3);
+  // undefined = juego sin implementar: se simula la partida
+  const realGame = GAME_REGISTRY[game.id];
+  const simulated = !realGame;
+  // juntos: el nivel sube en el mismo tick en que el score cruza el umbral
+  const [stats, setStats] = useState(INITIAL_STATS);
   const [phase, setPhase] = useState<GamePhase>("playing");
   // null = aún no editado: usa el nombre de la sesión (o INVITADO)
   const [nameInput, setNameInput] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
   const name = nameInput ?? (user ? user.name : "INVITADO");
-  const { score, level } = run;
+  const { score, lives, level } = stats;
 
   useEffect(() => {
-    if (phase !== "playing") return;
+    if (!simulated || phase !== "playing") return;
     const t = setInterval(() => {
-      setRun((r) => {
-        const next = r.score + Math.floor(10 + Math.random() * 90);
-        return { score: next, level: next % 2500 < 100 ? r.level + 1 : r.level };
+      setStats((s) => {
+        const next = s.score + Math.floor(10 + Math.random() * 90);
+        return { ...s, score: next, level: next % 2500 < 100 ? s.level + 1 : s.level };
       });
     }, 220);
     return () => clearInterval(t);
-  }, [phase]);
+  }, [simulated, phase]);
 
   const restart = () => {
-    setRun(INITIAL_RUN);
-    setLives(3);
+    setStats(INITIAL_STATS);
     setPhase("playing");
     setSaved(false);
   };
@@ -92,13 +94,17 @@ export function GamePlayer({ game }: { game: Game }) {
 
       <div className="crt">
         <div className="crt-screen">
-          <div className="game-arena">
-            <div className="grid-floor" />
-            <div className="enemy e1" />
-            <div className="enemy e2" />
-            <div className="enemy e3" />
-            <div className="player-ship" />
-          </div>
+          {realGame ? (
+            <realGame.Canvas phase={phase} onStats={setStats} onGameOver={() => setPhase("over")} />
+          ) : (
+            <div className="game-arena">
+              <div className="grid-floor" />
+              <div className="enemy e1" />
+              <div className="enemy e2" />
+              <div className="enemy e3" />
+              <div className="player-ship" />
+            </div>
+          )}
           {phase === "paused" && (
             <div className="crt-content z-5 bg-black/60">
               <div>
