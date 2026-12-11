@@ -1,10 +1,20 @@
 import Link from "next/link";
-import { GAMES } from "./data/games";
+import { Suspense } from "react";
 import { FAQ, FEATURES, HOME_STATS, RECENT_SCORES, TOP_PLAYERS } from "./data/home";
+import { CatalogStatus } from "./components/CatalogStatus";
 import { FeatureIcon } from "./components/home/FeatureIcon";
 import { FloatingSilhouettes } from "./components/home/FloatingSilhouettes";
 import { MiniCard } from "./components/home/MiniCard";
 import { Reveal } from "./components/home/Reveal";
+import { loadCatalog } from "./lib/catalog";
+
+// Juegos de la home: los 6 primeros del catálogo (tabla `games`)
+async function HomeGames() {
+  const games = await loadCatalog();
+  if (!games) return <CatalogStatus status="error" compact />;
+  if (games.length === 0) return <CatalogStatus status="empty" compact />;
+  return games.slice(0, 6).map((g) => <MiniCard key={g.id} game={g} />);
+}
 
 export default function Home() {
   return (
@@ -68,9 +78,9 @@ export default function Home() {
           <div className="section-rule" />
         </div>
         <div className="mini-rail">
-          {GAMES.slice(0, 6).map((g) => (
-            <MiniCard key={g.id} game={g} />
-          ))}
+          <Suspense fallback={<CatalogStatus status="loading" compact />}>
+            <HomeGames />
+          </Suspense>
         </div>
         <div className="mt-6 text-center">
           <Link href="/juegos" className="btn lg">

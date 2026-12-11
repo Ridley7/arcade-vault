@@ -18,8 +18,10 @@ export function generateStaticParams() {
 // Top 10 real, una sola consulta por petición aunque lo lean ranking y MEJOR.
 // null = Supabase falló (el motivo va a la consola del servidor).
 const getTop10 = cache(async (gameId: string): Promise<LeaderboardEntry[] | null> => {
+  // Fuera del try: cookies() interrumpe el prerender a propósito y Next debe recibirlo
+  const db = await createClient();
   try {
-    return await getLeaderboard(await createClient(), gameId, 10);
+    return await getLeaderboard(db, gameId, 10);
   } catch (err) {
     console.error(err);
     return null;

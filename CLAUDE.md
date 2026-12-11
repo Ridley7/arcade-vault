@@ -33,4 +33,11 @@ Usa siempre /frontend-design para diseñar la interfaz de usuario.
   - Client Components: `createClient()` de `@/app/lib/supabase/client`.
   - Server Components, Server Actions y Route Handlers: `await createClient()` de `@/app/lib/supabase/server`. Crear uno por petición, nunca en una variable de módulo. Lee cookies: con `cacheComponents`, en Server Components va dentro de `<Suspense>` y no se puede usar en `"use cache"`.
 - Verificar la conexión: `GET /api/health/supabase` → 200 `{"ok":true}` o 503 `{"ok":false}` (motivo en la consola del servidor). Comprueba URL, key y red, no Postgres.
-- Migraciones: se aplican con el MCP de Supabase (aún sin configurar) y su SQL se guarda también en `supabase/migrations/`.
+- MCP de Supabase configurado en `.mcp.json` (servidor HTTP oficial, OAuth con `/mcp`). Usarlo para inspeccionar (`list_tables`, `execute_sql`, `get_advisors`) y para cambios de esquema solo `apply_migration`.
+- Migraciones: se aplican con `apply_migration` y su SQL se guarda también en `supabase/migrations/<version>_<nombre>.sql`, con la versión que devuelva `list_migrations`. Tras cada migración, regenerar `app/lib/supabase/database.types.ts` con `generate_typescript_types` (no editarlo a mano).
+- Clientes tipados: `client.ts` y `server.ts` devuelven `SupabaseClient<Database>`.
+- Esquema actual (`public`):
+  - `games` (`id` slug, `title`, `created_at`): una fila por juego real; hoy solo `asteroids`. Solo lectura para `anon`/`authenticated`.
+  - `scores` (`id`, `game_id` → `games`, `name` `^[A-Z0-9_-]{1,10}$`, `score` 0–99.999.999, `created_at`): lectura e inserción anónimas; `INSERT` solo sobre `game_id`, `name`, `score`. Sin `UPDATE`/`DELETE`.
+  - Vista `leaderboard` (`security_invoker`): mejor marca por `(game_id, name)`; empate → la más antigua.
+- Juegos reales = los de `GAME_REGISTRY` (`app/games/registry.ts`). Usan `app/lib/leaderboard.ts` (`getLeaderboard`, `getPlayerBest`, `insertScore`, `sanitizeName`) y no escriben en `av_scores`. Los simulados siguen con `seededScores` y `av_scores`. Un juego real nuevo necesita su fila en `games` vía migración (si no, falla la FK al guardar).

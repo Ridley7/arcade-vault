@@ -27,10 +27,12 @@ SPEC 04 decidió que catálogo y puntuaciones irían en specs separados. Aquí v
 - Salón de la fama, pestaña ASTEROIDS: podio, tabla top 12 y fila TU MEJOR MARCA reales.
 - Estados vacío, de carga y de error en ficha y Salón.
 - Actualizar `CLAUDE.md`.
+- **Ampliación (durante la implementación):** el catálogo visible es el de la tabla `games`. Biblioteca, home, Salón y rutas `/juegos/[id]` y `/juegos/[id]/jugar` solo muestran los juegos con fila en `games` (hoy solo ASTEROIDS).
+- **Ampliación:** ASTEROIDS — las balas siguen moviéndose y colisionando mientras la nave está destruida.
 
 **Fuera de alcance (para futuros specs):**
 
-- Mover el catálogo (`app/data/games.ts`) a base de datos. La UI sigue leyendo el catálogo de ahí.
+- Mover los metadatos del catálogo (`app/data/games.ts`: descripciones, portada, categoría…) a base de datos. `games` decide qué juegos se ven; los datos de la UI siguen en `games.ts`.
 - Registrar en `games` los 7 juegos simulados.
 - Autenticación real, `proxy.ts` y sustitución de `av_user`.
 - Antitrampas: validar puntuaciones en servidor, rate limit o firma de partidas.
@@ -152,6 +154,21 @@ Un juego es real si tiene entrada en `GAME_REGISTRY` (`app/games/registry.ts`). 
 - TU MEJOR MARCA: busca `sanitizeName(user.name)`. Si no tiene marca o no hay usuario, la fila no se muestra.
 - Las otras 7 pestañas no cambian, incluido su TU MEJOR MARCA ficticio.
 
+### Catálogo desde `games` (ampliación)
+
+- `app/lib/catalog.ts` (nuevo): `getCatalog(db: Client): Promise<Game[]>` lee los `id` de `games` y devuelve los `Game` de `app/data/games.ts` con esos ids, en el orden de `GAMES`. Un id sin metadatos en `games.ts` se ignora. Lanza `Error` si Supabase falla.
+- Se lee en servidor con `await createClient()` de `server.ts`, dentro de `<Suspense>`, sin `"use cache"`.
+- Biblioteca `/juegos`: `Library` recibe los juegos por prop. Carga: `CARGANDO…`. Error: `▸ CATÁLOGO NO DISPONIBLE`. Vacío: `NO HAY JUEGOS DISPONIBLES`. Búsqueda y categorías filtran sobre ese catálogo.
+- Home, sección JUEGOS DISPONIBLES AHORA: mismas reglas y textos. Las estadísticas, PUNTUACIONES RECIENTES y TOP JUGADORES de la home siguen siendo ficticias (puntuaciones reales en la home siguen fuera de alcance).
+- Salón: las pestañas son los juegos del catálogo; la primera queda seleccionada. Todas las pestañas usan Supabase (ranking, podio y TU MEJOR MARCA reales). Desaparecen los datos ficticios del Salón. Carga/error/vacío del catálogo: mismos textos en lugar de pestañas, podio y tabla.
+- `/juegos/[id]` y `/juegos/[id]/jugar`: si el id no está en el catálogo → `notFound()`. Si el catálogo falla → `▸ JUEGO NO DISPONIBLE` con botón VOLVER AL VAULT.
+- `GAME_REGISTRY` sigue decidiendo si un juego tiene partida real y ranking en la ficha.
+
+### ASTEROIDS: balas con la nave destruida (ampliación)
+
+- Durante los 2 s entre perder una vida y reaparecer, las balas ya disparadas (simples o triples) siguen moviéndose, caducan y pueden destruir asteroides (puntos, división y power-up incluidos).
+- El paso de nivel solo ocurre con la nave viva: si la última roca cae mientras está destruida, el nivel cambia al reaparecer.
+
 ## Estructura de archivos
 
 ```
@@ -173,6 +190,21 @@ app/
 CLAUDE.md                                   (modifica: MCP, tablas y tipos)
 ```
 
+Ampliación:
+
+```
+app/
+  lib/catalog.ts                            (nuevo)
+  page.tsx                                  (modifica: juegos de la home desde el catálogo)
+  juegos/page.tsx                           (modifica: pasa el catálogo a Library en <Suspense>)
+  juegos/[id]/page.tsx                      (modifica: notFound si no está en el catálogo)
+  juegos/[id]/jugar/page.tsx                (modifica: ídem)
+  salon/page.tsx                            (modifica: pasa el catálogo a HallOfFame en <Suspense>)
+  components/Library.tsx                    (modifica: juegos por prop)
+  components/HallOfFame.tsx                 (modifica: pestañas del catálogo, todas reales)
+  games/asteroids/engine.ts                 (modifica: balas con la nave destruida)
+```
+
 `app/data/games.ts` y `app/data/scores.ts` no cambian.
 
 ## Plan de implementación
@@ -185,6 +217,13 @@ CLAUDE.md                                   (modifica: MCP, tablas y tipos)
 6. Añadir a `Leaderboard.tsx` los estados vacío, carga y error, usando `/frontend-design`. Conectar la ficha de los juegos reales con `getLeaderboard` y MEJOR real dentro de `<Suspense>`. `/juegos/asteroids` muestra la marca guardada en el paso 5.
 7. Conectar la pestaña ASTEROIDS de `HallOfFame` con `getLeaderboard`, `getPlayerBest` y los estados del podio y la tabla, usando `/frontend-design`.
 8. Actualizar `CLAUDE.md`: MCP configurado, tablas existentes, regenerar tipos tras cada migración y que los juegos reales usan `app/lib/leaderboard.ts`. Ejecutar `npm run lint` y `npm run build`, y recorrer los criterios de aceptación en el navegador.
+
+Ampliación:
+
+9. Crear `app/lib/catalog.ts`. Conectar biblioteca y home al catálogo con sus estados, usando `/frontend-design`.
+10. Conectar `/juegos/[id]` y `/juegos/[id]/jugar` al catálogo (`notFound` y error). Conectar el Salón: pestañas del catálogo, todas con Supabase.
+11. ASTEROIDS: actualizar balas y colisiones bala-asteroide también con la nave destruida.
+12. Actualizar `CLAUDE.md` (catálogo desde `games`), `npm run lint`, `npm run build` y criterios de la ampliación.
 
 ## Criterios de aceptación
 
@@ -228,11 +267,28 @@ CLAUDE.md                                   (modifica: MCP, tablas y tipos)
 - [ ] Las pestañas de los otros 7 juegos muestran lo mismo que antes del spec.
 - [ ] La consola no muestra errores ni warnings de hydration en `/`, `/juegos/asteroids` y `/salon`.
 
+**Ampliación: catálogo**
+
+- [ ] `/juegos` muestra solo ASTEROIDS; búsqueda y categorías funcionan sobre él.
+- [ ] La home, en JUEGOS DISPONIBLES AHORA, muestra solo ASTEROIDS.
+- [ ] El Salón muestra solo la pestaña ASTEROIDS, con datos reales.
+- [ ] `/juegos/caida` y `/juegos/caida/jugar` dan 404.
+- [ ] Con una URL de Supabase inexistente: biblioteca y home muestran `▸ CATÁLOGO NO DISPONIBLE`; la ficha, `▸ JUEGO NO DISPONIBLE`.
+- [ ] Insertar en `games` una fila de un juego de `games.ts` (p. ej. `caida`) la hace aparecer en biblioteca, home y Salón sin tocar código (se revierte tras probar).
+
+**Ampliación: ASTEROIDS**
+
+- [ ] Al perder una vida con balas en vuelo (con o sin triple disparo), las balas siguen su trayectoria durante la explosión y desaparecen al caducar; no quedan congeladas al reaparecer.
+- [ ] Una bala en vuelo puede destruir un asteroide mientras la nave está destruida, y suma puntos.
+
 ## Decisiones
+
+- **Ampliación (sustituye a las decisiones contrarias de abajo):** `games` decide qué juegos se ven en toda la app (biblioteca, home, Salón y rutas de juego). Se consulta en cada página, en servidor y dentro de `<Suspense>`. Los juegos sin fila en `games` se ocultan del todo, también del Salón, y sus rutas dan 404. Los metadatos de la UI siguen en `app/data/games.ts`.
+- **Ampliación:** las balas de ASTEROIDS son independientes del estado de la nave. **No:** borrar las balas al morir.
 
 - **Sí:** un spec para las dos tablas. `scores` necesita la FK a `games`. **No:** dos specs, como sugería SPEC 04.
 - **Sí:** `games` mínima (`id`, `title`, `created_at`) y solo con ASTEROIDS. Es la referencia para la FK. **No:** migrar el catálogo completo; la UI sigue en `app/data/games.ts`.
-- **Sí:** `GAME_REGISTRY` decide qué juego es real. **No:** consultar `games` para decidirlo; añadiría una petición a cada página.
+- **Sí:** `GAME_REGISTRY` decide qué juego es real. **No:** consultar `games` para decidirlo; añadiría una petición a cada página. *(Sigue valiendo para "tiene partida real"; para "se ve en la app" lo sustituye la ampliación.)*
 - **Sí:** inserción anónima con RLS solo de `INSERT` y `SELECT`. **No:** esperar a la auth real. **No:** Server Action con validación; los `CHECK` de Postgres cubren lo mismo.
 - **Sí:** `grant insert` por columnas, para que nadie fije `created_at` y altere desempates.
 - **Sí:** la política `INSERT` de `scores` usa `with check (exists (select 1 from public.games g where g.id = game_id))`. **No:** `with check (true)`; el advisor de seguridad de Supabase marca las políticas de escritura siempre verdaderas. El efecto equivale a la FK. (Ajuste hecho durante la implementación, paso 2.)
@@ -242,7 +298,7 @@ CLAUDE.md                                   (modifica: MCP, tablas y tipos)
 - **Sí:** los juegos reales dejan de escribir en `av_scores`. **No:** doble escritura.
 - **Sí:** mensaje de error con reintento. **No:** fallback a `localStorage`; daría por guardada una marca que no está en el ranking.
 - **Sí:** MEJOR real en la ficha de ASTEROIDS. **No:** en las tarjetas de `/juegos` ni PARTIDAS real; cambian `Library` y el modelo del catálogo.
-- **Sí:** los juegos simulados conservan los datos ficticios. **No:** estado vacío ni ocultarlos del Salón.
+- ~~**Sí:** los juegos simulados conservan los datos ficticios. **No:** estado vacío ni ocultarlos del Salón.~~ *Sustituida por la ampliación: se ocultan en toda la app.*
 - **Sí:** ficha leída en servidor dentro de `<Suspense>`, sin `"use cache"`. Las marcas deben verse al momento, y `server.ts` lee cookies.
 - **Sí:** Salón leído en navegador. Las pestañas son de cliente y TU MEJOR MARCA depende de `av_user`, que solo existe en el navegador.
 - **Sí:** MCP de Supabase en `.mcp.json`, como preveía SPEC 04. **No:** pegar el SQL en el dashboard.
@@ -264,7 +320,7 @@ CLAUDE.md                                   (modifica: MCP, tablas y tipos)
 
 ## Lo que **no** entra en este spec
 
-- Catálogo completo en base de datos y los 7 juegos simulados en `games`.
+- Metadatos del catálogo en base de datos y los 7 juegos simulados en `games`.
 - Autenticación real y antitrampas.
 - PARTIDAS real, MEJOR en tarjetas y puntuaciones en la home.
 - Posición en el modal de fin de partida.
