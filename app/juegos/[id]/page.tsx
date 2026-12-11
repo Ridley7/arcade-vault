@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, Suspense } from "react";
 import { Leaderboard } from "@/app/components/Leaderboard";
-import { GAMES, getGame } from "@/app/data/games";
+import { GameUnavailable } from "@/app/components/GameUnavailable";
+import { GAMES } from "@/app/data/games";
+import { loadCatalog } from "@/app/lib/catalog";
 import { seededScores } from "@/app/data/scores";
 import { GAME_REGISTRY } from "@/app/games/registry";
 import { getLeaderboard, type LeaderboardEntry, toScoreRow } from "@/app/lib/leaderboard";
@@ -40,9 +42,23 @@ async function RealBest({ gameId }: { gameId: string }) {
   return (top[0]?.score ?? 0).toLocaleString("es-ES");
 }
 
-export default async function GameDetailPage({ params }: PageProps<"/juegos/[id]">) {
+type Props = PageProps<"/juegos/[id]">;
+
+// El catálogo se lee con cookies: la ficha entera va dentro de <Suspense>
+export default function GameDetailPage({ params }: Props) {
+  return (
+    <Suspense fallback={null}>
+      <GameDetail params={params} />
+    </Suspense>
+  );
+}
+
+async function GameDetail({ params }: Pick<Props, "params">) {
   const { id } = await params;
-  const game = getGame(id);
+  const catalog = await loadCatalog();
+  if (!catalog) return <GameUnavailable />;
+  // Solo los juegos con fila en `games` existen en la app
+  const game = catalog.find((g) => g.id === id);
   if (!game) notFound();
 
   // Juego real (en GAME_REGISTRY): ranking y MEJOR desde Supabase. Simulado: datos ficticios.

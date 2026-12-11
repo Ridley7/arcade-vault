@@ -1,22 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { GAMES } from "@/app/data/games";
-import { seededScores, type ScoreRow } from "@/app/data/scores";
-import { GAME_REGISTRY } from "@/app/games/registry";
+import { useEffect, useState } from "react";
+import type { Game } from "@/app/data/games";
+import type { ScoreRow } from "@/app/data/scores";
 import { getLeaderboard, getPlayerBest, sanitizeName, toScoreRow } from "@/app/lib/leaderboard";
 import { createClient } from "@/app/lib/supabase/client";
 import { useAuth } from "./AuthProvider";
+import { CatalogStatus } from "./CatalogStatus";
 
 const TOP_CLASS = [" top1", " top2", " top3"];
 const TABLE_SIZE = 12;
 const fmt = (n: number) => n.toLocaleString("es-ES");
 const rankLabel = (n: number) => `#${String(n).padStart(2, "0")}`;
 
-// Ranking de un juego real. `key` identifica la consulta (pestaña + selección + usuario):
+// Catálogo leído en servidor (tabla `games`), o su estado mientras carga o si falla
+type Catalog = Game[] | "loading" | "error";
+
+// Ranking de una pestaña. `key` identifica la consulta (pestaña + selección + usuario):
 // si no coincide con la actual, la consulta en curso aún no ha respondido → carga.
-type RealResult =
+type RankingResult =
   | { key: string; status: "ready"; rows: ScoreRow[]; you: ScoreRow | null }
   | { key: string; status: "error" };
 
@@ -25,20 +28,43 @@ type TableState =
   | { status: "error" }
   | { status: "ready"; rows: ScoreRow[]; you: ScoreRow | null };
 
-export function HallOfFame() {
+export function HallOfFame({ catalog }: { catalog: Catalog }) {
+  return (
+    <div className="av-hall fade-in">
+      <div className="hall-head">
+        <h1>SALÓN DE LA FAMA</h1>
+        <p className="pixel text-[10px]">LOS NOMBRES QUE NUNCA SE BORRAN DE LA PANTALLA</p>
+      </div>
+
+      {typeof catalog === "string" ? (
+        <CatalogStatus status={catalog} />
+      ) : catalog.length === 0 ? (
+        <CatalogStatus status="empty" />
+      ) : (
+        <HallRanking games={catalog} />
+      )}
+
+      <div className="mt-8 text-center">
+        <Link href="/juegos" className="btn lg">
+          VOLVER A LA BIBLIOTECA
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function HallRanking({ games }: { games: Game[] }) {
   const { user } = useAuth();
-  const [tab, setTab] = useState(GAMES[0].id);
+  const [tab, setTab] = useState(games[0].id);
   // Cada clic en una pestaña (aunque sea la misma) vuelve a consultar
   const [selection, setSelection] = useState(0);
-  const [real, setReal] = useState<RealResult | null>(null);
+  const [result, setResult] = useState<RankingResult | null>(null);
 
-  const game = GAMES.find((g) => g.id === tab) ?? GAMES[0];
-  const isReal = Boolean(GAME_REGISTRY[tab]);
+  const game = games.find((g) => g.id === tab) ?? games[0];
   const playerName = user ? sanitizeName(user.name) : null;
   const queryKey = `${tab}:${selection}:${playerName ?? ""}`;
 
   useEffect(() => {
-    if (!isReal) return;
     let cancelled = false;
     const db = createClient();
 
@@ -54,37 +80,19 @@ export function HallOfFame() {
             console.error(err);
           }
         }
-        if (!cancelled) setReal({ key: queryKey, status: "ready", rows: top.map(toScoreRow), you });
+        if (!cancelled) setResult({ key: queryKey, status: "ready", rows: top.map(toScoreRow), you });
       })
       .catch((err: unknown) => {
         console.error(err);
-        if (!cancelled) setReal({ key: queryKey, status: "error" });
+        if (!cancelled) setResult({ key: queryKey, status: "error" });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isReal, tab, playerName, queryKey]);
+  }, [tab, playerName, queryKey]);
 
-  // Juegos simulados: datos ficticios de siempre
-  const simulated = useMemo(() => seededScores(tab.length * 23 + 7, TABLE_SIZE), [tab]);
-
-  let table: TableState;
-  if (!isReal) {
-    const youScore = simulated[5] ? simulated[5].score - 2400 : 0;
-    table = {
-      status: "ready",
-      rows: simulated,
-      you: user
-        ? { rank: Math.floor(8 + (tab.length % 4)), name: user.name, score: youScore || 9999, date: "11/05/2026" }
-        : null,
-    };
-  } else if (!real || real.key !== queryKey) {
-    table = { status: "loading" };
-  } else {
-    table = real;
-  }
-
+  const table: TableState = !result || result.key !== queryKey ? { status: "loading" } : result;
   const rows = table.status === "ready" ? table.rows : [];
 
   const selectTab = (id: string) => {
@@ -93,14 +101,9 @@ export function HallOfFame() {
   };
 
   return (
-    <div className="av-hall fade-in">
-      <div className="hall-head">
-        <h1>SALÓN DE LA FAMA</h1>
-        <p className="pixel text-[10px]">LOS NOMBRES QUE NUNCA SE BORRAN DE LA PANTALLA</p>
-      </div>
-
+    <>
       <div className="hall-tabs">
-        {GAMES.map((g) => (
+        {games.map((g) => (
           <button key={g.id} className={"chip" + (tab === g.id ? " active" : "")} onClick={() => selectTab(g.id)}>
             {g.title}
           </button>
@@ -145,13 +148,7 @@ export function HallOfFame() {
           </>
         )}
       </div>
-
-      <div className="mt-8 text-center">
-        <Link href="/juegos" className="btn lg">
-          VOLVER A LA BIBLIOTECA
-        </Link>
-      </div>
-    </div>
+    </>
   );
 }
 
