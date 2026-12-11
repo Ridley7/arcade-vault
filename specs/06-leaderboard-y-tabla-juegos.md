@@ -1,6 +1,6 @@
 # SPEC 06 — Leaderboard real y tabla de juegos en Supabase
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 04, SPEC 05
 > **Fecha:** 2026-12-11
 > **Objetivo:** Crear en Supabase las tablas `games` y `scores` para que ASTEROIDS guarde sus puntuaciones y muestre un ranking real en su ficha y en el Salón de la fama.
