@@ -235,6 +235,7 @@ CLAUDE.md                                   (modifica: MCP, tablas y tipos)
 - **Sí:** `GAME_REGISTRY` decide qué juego es real. **No:** consultar `games` para decidirlo; añadiría una petición a cada página.
 - **Sí:** inserción anónima con RLS solo de `INSERT` y `SELECT`. **No:** esperar a la auth real. **No:** Server Action con validación; los `CHECK` de Postgres cubren lo mismo.
 - **Sí:** `grant insert` por columnas, para que nadie fije `created_at` y altere desempates.
+- **Sí:** la política `INSERT` de `scores` usa `with check (exists (select 1 from public.games g where g.id = game_id))`. **No:** `with check (true)`; el advisor de seguridad de Supabase marca las políticas de escritura siempre verdaderas. El efecto equivale a la FK. (Ajuste hecho durante la implementación, paso 2.)
 - **Sí:** nombre `^[A-Z0-9_-]{1,10}$` y puntuación 0–99.999.999 como `CHECK`. El input ya limitaba a 10 caracteres en mayúsculas.
 - **Sí:** mejor marca por nombre en una vista `security_invoker`. **No:** deduplicar en TypeScript; podía devolver menos de 10 filas. **No:** función RPC; una vista basta y se consulta igual que una tabla.
 - **Sí:** empate resuelto a favor de la marca más antigua.
