@@ -272,7 +272,7 @@ Ampliación:
 - [ ] `/juegos` muestra solo ASTEROIDS; búsqueda y categorías funcionan sobre él.
 - [ ] La home, en JUEGOS DISPONIBLES AHORA, muestra solo ASTEROIDS.
 - [ ] El Salón muestra solo la pestaña ASTEROIDS, con datos reales.
-- [ ] `/juegos/caida` y `/juegos/caida/jugar` dan 404.
+- [ ] `/juegos/caida` y `/juegos/caida/jugar` muestran la página 404 del vault. *(404 visual: la comprobación va dentro de `<Suspense>`, así que el HTTP responde 200 con `noindex`. Aceptado.)*
 - [ ] Con una URL de Supabase inexistente: biblioteca y home muestran `▸ CATÁLOGO NO DISPONIBLE`; la ficha, `▸ JUEGO NO DISPONIBLE`.
 - [ ] Insertar en `games` una fila de un juego de `games.ts` (p. ej. `caida`) la hace aparecer en biblioteca, home y Salón sin tocar código (se revierte tras probar).
 
