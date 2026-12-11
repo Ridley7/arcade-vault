@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ScoreRow } from "@/app/data/scores";
 import type { Database } from "./supabase/database.types";
 
 // Lectura e inserción de puntuaciones de los juegos reales (los de GAME_REGISTRY).
@@ -12,6 +13,20 @@ export interface LeaderboardEntry {
   name: string;
   score: number;
   createdAt: string; // ISO de Postgres
+}
+
+// "DD/MM/AAAA", igual que ScoreRow.date
+export function formatScoreDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("es-ES", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+// Adapta una entrada al formato de fila que pintan Leaderboard y HallOfFame
+export function toScoreRow(entry: LeaderboardEntry): ScoreRow {
+  return { rank: entry.rank, name: entry.name, score: entry.score, date: formatScoreDate(entry.createdAt) };
 }
 
 const NAME_MAX = 10;

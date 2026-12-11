@@ -257,7 +257,7 @@ export function GamePlayer({ game }: { game: Game }) {
                   </button>
                 </div>
                 {saveState === "error" && (
-                  <div role="alert" className="pixel neon-magenta mt-3.5 text-[11px]">
+                  <div role="alert" className="mono neon-magenta mt-3.5 text-[13px] font-bold tracking-[0.14em]">
                     ▸ NO SE PUDO GUARDAR
                   </div>
                 )}
