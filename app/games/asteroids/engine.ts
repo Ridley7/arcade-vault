@@ -438,45 +438,13 @@ export function createAsteroidsEngine(
     particles = particles.filter((p) => !p.dead);
   }
 
-  function update(dt: number) {
-    if (state === "gameover") {
-      updateParticles(dt);
-      return;
-    }
-
-    if (state === "dead") {
-      deadTimer -= dt;
-      updateParticles(dt);
-      asteroids.forEach((a) => a.update(dt));
-      if (deadTimer <= 0) {
-        state = "playing";
-        ship.reset();
-      }
-      return;
-    }
-
-    if (shotQueued) {
-      shotQueued = false;
-      bullets.push(...ship.tryShoot());
-    }
-
-    ship.update(dt, keys);
+  function updateBullets(dt: number) {
     bullets.forEach((b) => b.update(dt));
-    asteroids.forEach((a) => a.update(dt));
-    updateParticles(dt);
-    powerUps.forEach((p) => p.update(dt));
-
     bullets = bullets.filter((b) => !b.dead);
-    powerUps = powerUps.filter((p) => !p.dead);
+  }
 
-    for (const p of powerUps) {
-      if (dist(ship, p) < ship.radius + p.radius) {
-        p.dead = true;
-        ship.tripleShot = POWERUP_DURATION;
-      }
-    }
-
-    // Bala vs asteroide
+  // Bala vs asteroide. No depende de la nave: también corre mientras está destruida.
+  function resolveBulletHits() {
     const newAsteroids: Asteroid[] = [];
     for (const b of bullets) {
       for (const a of asteroids) {
@@ -499,6 +467,50 @@ export function createAsteroidsEngine(
     }
     asteroids = asteroids.filter((a) => !a.dead).concat(newAsteroids);
     bullets = bullets.filter((b) => !b.dead);
+  }
+
+  function update(dt: number) {
+    if (state === "gameover") {
+      updateParticles(dt);
+      return;
+    }
+
+    if (state === "dead") {
+      deadTimer -= dt;
+      // Las balas en vuelo son independientes de la nave: siguen moviéndose y golpeando.
+      // El paso de nivel espera a que reaparezca (rama "playing").
+      updateBullets(dt);
+      asteroids.forEach((a) => a.update(dt));
+      updateParticles(dt);
+      resolveBulletHits();
+      if (deadTimer <= 0) {
+        state = "playing";
+        ship.reset();
+      }
+      return;
+    }
+
+    if (shotQueued) {
+      shotQueued = false;
+      bullets.push(...ship.tryShoot());
+    }
+
+    ship.update(dt, keys);
+    updateBullets(dt);
+    asteroids.forEach((a) => a.update(dt));
+    updateParticles(dt);
+    powerUps.forEach((p) => p.update(dt));
+
+    powerUps = powerUps.filter((p) => !p.dead);
+
+    for (const p of powerUps) {
+      if (dist(ship, p) < ship.radius + p.radius) {
+        p.dead = true;
+        ship.tripleShot = POWERUP_DURATION;
+      }
+    }
+
+    resolveBulletHits();
 
     // Nave vs asteroide
     if (ship.invincible <= 0) {

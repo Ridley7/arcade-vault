@@ -1,19 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CATS, GAMES, type GameCategory } from "@/app/data/games";
+import { CATS, type Game, type GameCategory } from "@/app/data/games";
 import { GameCard } from "./GameCard";
 
-export function Library() {
+// `games` = catálogo visible (tabla `games` de Supabase), leído en servidor
+export function Library({ games }: { games: Game[] }) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<"TODOS" | GameCategory>("TODOS");
 
   const filtered = useMemo(
     () =>
-      GAMES.filter(
+      games.filter(
         (g) => (cat === "TODOS" || g.cat === cat) && g.title.toLowerCase().includes(q.toLowerCase()),
       ),
-    [q, cat],
+    [games, q, cat],
   );
 
   return (
