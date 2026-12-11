@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useLayoutEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Game } from "@/app/data/games";
 import { isForeignKey, SCROLL_KEYS } from "@/app/games/keyboard";
 import { GAME_REGISTRY } from "@/app/games/registry";
 import type { GamePhase, GameStats } from "@/app/games/types";
+import { filterName, insertScore, sanitizeName } from "@/app/lib/leaderboard";
+import { createClient } from "@/app/lib/supabase/client";
 import { useAuth } from "./AuthProvider";
 
 type SavedScore = { game: string; score: number; name: string; at: number };
+// idle → saving → saved | error (error permite reintentar)
+type SaveState = "idle" | "saving" | "saved" | "error";
 
 const SCORES_KEY = "av_scores";
 
@@ -36,7 +40,9 @@ export function GamePlayer({ game }: { game: Game }) {
   const [phase, setPhase] = useState<GamePhase>(simulated ? "playing" : "ready");
   // null = aún no editado: usa el nombre de la sesión (o INVITADO)
   const [nameInput, setNameInput] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  // Bloquea un segundo clic antes de que React pinte el botón deshabilitado
+  const savingRef = useRef(false);
 
   const name = nameInput ?? (user ? user.name : "INVITADO");
   const { score, lives, level } = stats;
@@ -97,14 +103,35 @@ export function GamePlayer({ game }: { game: Game }) {
     return () => {
       setStats(INITIAL_STATS);
       setPhase("ready");
-      setSaved(false);
+      setSaveState("idle");
     };
   }, [simulated]);
 
   const restart = () => {
     setStats(INITIAL_STATS);
     setPhase("playing");
-    setSaved(false);
+    setSaveState("idle");
+  };
+
+  const save = async () => {
+    // Juego simulado: sigue en av_scores, como antes
+    if (simulated) {
+      saveScore({ game: game.id, score, name });
+      setSaveState("saved");
+      return;
+    }
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaveState("saving");
+    try {
+      await insertScore(createClient(), { gameId: game.id, name: sanitizeName(name), score });
+      setSaveState("saved");
+    } catch (err) {
+      console.error(err);
+      setSaveState("error");
+    } finally {
+      savingRef.current = false;
+    }
   };
 
   return (
@@ -211,23 +238,30 @@ export function GamePlayer({ game }: { game: Game }) {
             <h2>FIN DEL JUEGO</h2>
             <div className="final-label">PUNTUACIÓN FINAL</div>
             <div className="final">{score.toLocaleString("es-ES")}</div>
-            {!saved ? (
-              <div className="input-row">
-                <input
-                  value={name}
-                  onChange={(e) => setNameInput(e.target.value.toUpperCase().slice(0, 10))}
-                  placeholder="TUS INICIALES"
-                />
-                <button
-                  className="btn yellow"
-                  onClick={() => {
-                    saveScore({ game: game.id, score, name });
-                    setSaved(true);
-                  }}
-                >
-                  GUARDAR PUNTUACIÓN
-                </button>
-              </div>
+            {saveState !== "saved" ? (
+              <>
+                <div className="input-row">
+                  <input
+                    value={name}
+                    onChange={(e) => setNameInput(filterName(e.target.value))}
+                    placeholder="TUS INICIALES"
+                    disabled={saveState === "saving"}
+                    className="disabled:opacity-50"
+                  />
+                  <button
+                    className="btn yellow disabled:pointer-events-none disabled:opacity-50"
+                    disabled={saveState === "saving"}
+                    onClick={save}
+                  >
+                    {saveState === "saving" ? "GUARDANDO…" : "GUARDAR PUNTUACIÓN"}
+                  </button>
+                </div>
+                {saveState === "error" && (
+                  <div role="alert" className="pixel neon-magenta mt-3.5 text-[11px]">
+                    ▸ NO SE PUDO GUARDAR
+                  </div>
+                )}
+              </>
             ) : (
               <div className="toast-saved">▸ PUNTUACIÓN GUARDADA_</div>
             )}
