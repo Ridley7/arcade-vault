@@ -194,7 +194,7 @@ app/
   components/GamePlayer.tsx       (modifica: stats iniciales por juego)
   data/games.ts                   (modifica: controls de caida)
 supabase/migrations/<version>_add_game_caida.sql   (nuevo)
-app/lib/supabase/database.types.ts                 (regenerado)
+app/lib/supabase/database.types.ts                 (regenerado) 
 ```
 
 `references/started-games/03-tetris/` no se modifica ni se importa.
