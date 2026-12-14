@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { AsteroidsCanvas } from "./asteroids/AsteroidsCanvas";
+import { CaidaCanvas } from "./caida/CaidaCanvas";
 import type { GameCanvasProps, GameStats } from "./types";
 
 export interface GameDefinition {
@@ -18,5 +19,16 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       { keys: "ESPACIO", action: "DISPARAR" },
       { keys: "P", action: "PAUSAR" },
     ],
+  },
+  caida: {
+    Canvas: CaidaCanvas,
+    controls: [
+      { keys: "← →", action: "MOVER" },
+      { keys: "↑ X", action: "ROTAR" },
+      { keys: "↓", action: "BAJAR" },
+      { keys: "ESPACIO", action: "SOLTAR" },
+      { keys: "P", action: "PAUSAR" },
+    ],
+    initialStats: { score: 0, lives: 1, level: 1 },
   },
 };
