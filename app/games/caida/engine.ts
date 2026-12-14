@@ -1,4 +1,14 @@
 // Port de references/started-games/03-tetris/game.js
+import { isForeignKey, SCROLL_KEYS } from "../keyboard";
+import type { GameCanvasProps, GameStats } from "../types";
+
+export interface CaidaEngine {
+  start(): void; // arranca el bucle de una partida nueva
+  pause(): void; // detiene el bucle y descarta las pulsaciones pendientes
+  resume(): void; // reanuda sin contar el tiempo en pausa; conserva dropAccum
+  end(): void; // fuerza el fin de partida (botón FIN)
+  destroy(): void; // cancela requestAnimationFrame y quita los listeners
+}
 
 // ── Constantes ────────────────────────────────────────────────────────────────
 export const CANVAS_WIDTH = 800;
@@ -194,11 +204,17 @@ export function createCaidaRules() {
     }
   }
 
+  // Fin forzado (botón FIN): conserva puntuación y vidas del momento
+  function finish() {
+    s.over = true;
+  }
+
   reset();
 
   return {
     state: s as Readonly<CaidaState>,
     reset,
+    finish,
     ghostY,
     move,
     rotate,
@@ -209,3 +225,157 @@ export function createCaidaRules() {
 }
 
 export type CaidaRules = ReturnType<typeof createCaidaRules>;
+
+// ── Teclado ───────────────────────────────────────────────────────────────────
+type Action = "left" | "right" | "down" | "rotate" | "drop";
+
+// ← → ↓ siguen la repetición del sistema; ↑, X y Espacio, una vez por pulsación
+const KEY_ACTIONS: Record<string, { action: Action; repeat: boolean }> = {
+  ArrowLeft: { action: "left", repeat: true },
+  ArrowRight: { action: "right", repeat: true },
+  ArrowDown: { action: "down", repeat: true },
+  ArrowUp: { action: "rotate", repeat: false },
+  KeyX: { action: "rotate", repeat: false },
+  Space: { action: "drop", repeat: false },
+};
+
+// ── Motor ─────────────────────────────────────────────────────────────────────
+const MAX_DT = 50; // ms: tope por frame tras un parón (pestaña en segundo plano)
+
+export function createCaidaEngine(
+  canvas: HTMLCanvasElement,
+  callbacks: Pick<GameCanvasProps, "onStats" | "onGameOver">,
+): CaidaEngine {
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas 2D no disponible");
+  const ctx = context;
+
+  const rules = createCaidaRules();
+  const s = rules.state;
+  let started = false;
+  let paused = false;
+  let rafId: number | null = null;
+  let lastTime: number | null = null;
+  let lastStats: GameStats | null = null;
+
+  // ── Input ───────────────────────────────────────────────────────────────────
+  // Las pulsaciones se encolan y se aplican al principio del siguiente frame
+  let queue: Action[] = [];
+
+  function onKeyDown(e: KeyboardEvent) {
+    const binding = KEY_ACTIONS[e.code];
+    if (!binding || isForeignKey(e)) return;
+    if (SCROLL_KEYS.has(e.code)) e.preventDefault();
+    if (e.repeat && !binding.repeat) return;
+    queue.push(binding.action);
+  }
+
+  // Solo se escucha mientras se juega. En fase de captura, la pulsación que
+  // provoca start() o resume() ya ha pasado por window y no llega al juego.
+  function listen() {
+    window.addEventListener("keydown", onKeyDown, true);
+  }
+
+  function unlisten() {
+    window.removeEventListener("keydown", onKeyDown, true);
+    queue = [];
+  }
+
+  function applyInput() {
+    for (const action of queue) {
+      if (s.over) break;
+      if (action === "left") rules.move(-1);
+      else if (action === "right") rules.move(1);
+      else if (action === "down") rules.softDrop();
+      else if (action === "rotate") rules.rotate();
+      else rules.hardDrop();
+    }
+    queue = [];
+  }
+
+  // ── Dibujo ──────────────────────────────────────────────────────────────────
+  // Provisional: el dibujo completo llega en el paso 5
+  function draw() {
+    ctx.fillStyle = "#0a0a0f";
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  }
+
+  // ── Bucle ───────────────────────────────────────────────────────────────────
+  function emitStats() {
+    const { score, lives, level } = s;
+    if (lastStats && lastStats.score === score && lastStats.lives === lives && lastStats.level === level) return;
+    lastStats = { score, lives, level };
+    callbacks.onStats(lastStats);
+  }
+
+  function runLoop() {
+    stopLoop();
+    lastTime = null;
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function stopLoop() {
+    if (rafId !== null) cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+
+  function frame(ts: number) {
+    const dt = lastTime === null ? 0 : Math.min(ts - lastTime, MAX_DT);
+    lastTime = ts;
+
+    const wasOver = s.over;
+    if (!wasOver) {
+      applyInput();
+      rules.tick(dt);
+    }
+    draw();
+    const justEnded = !wasOver && s.over;
+    if (justEnded) unlisten();
+
+    // Tras el GAME OVER no hay nada que animar: basta el último frame
+    rafId = s.over ? null : requestAnimationFrame(frame);
+
+    // Al final: los callbacks pueden llamar al motor
+    emitStats();
+    if (justEnded) callbacks.onGameOver();
+  }
+
+  return {
+    start() {
+      unlisten();
+      rules.reset();
+      started = true;
+      paused = false;
+      listen();
+      runLoop();
+      emitStats();
+    },
+
+    pause() {
+      if (paused || !started || s.over) return;
+      paused = true;
+      stopLoop();
+      unlisten();
+    },
+
+    resume() {
+      if (!paused) return;
+      paused = false;
+      listen();
+      runLoop();
+    },
+
+    end() {
+      if (!started || s.over) return;
+      rules.finish();
+      paused = false;
+      unlisten();
+      runLoop(); // un frame para dibujar el overlay final
+    },
+
+    destroy() {
+      stopLoop();
+      unlisten();
+    },
+  };
+}
