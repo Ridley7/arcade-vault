@@ -36,6 +36,7 @@ export const GAMES: Game[] = [
     color: "magenta",
     best: 184220,
     plays: "31.8K",
+    controls: "TECLADO",
   },
   {
     id: "serpentina",
