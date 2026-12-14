@@ -204,8 +204,9 @@ export function createCaidaRules() {
     }
   }
 
-  // Fin forzado (botón FIN): conserva puntuación y vidas del momento
+  // Fin forzado (botón FIN): conserva la puntuación del momento y gasta la vida
   function finish() {
+    s.lives = 0;
     s.over = true;
   }
 
@@ -238,6 +239,41 @@ const KEY_ACTIONS: Record<string, { action: Action; repeat: boolean }> = {
   KeyX: { action: "rotate", repeat: false },
   Space: { action: "drop", repeat: false },
 };
+
+// ── Estética ──────────────────────────────────────────────────────────────────
+// Tokens de app/globals.css
+const BG = "#0a0a0f";
+const LINE = "rgba(0, 245, 255, 0.18)";
+const INK = "#e6e9ff";
+const INK_DIM = "#8a8fb5";
+const PIECE_COLORS: Record<Exclude<Cell, 0>, string> = {
+  1: "#00f5ff", // I --cyan
+  2: "#f5ff00", // O --yellow
+  3: "#ff006e", // T --magenta
+  4: "#00ff88", // S --green
+  5: "#d97a3a", // Z --bronze
+  6: "#c7d0e0", // J --silver
+  7: "#ffcf3a", // L --gold
+};
+
+const BLOCK = 27;
+const BOARD_X = 265;
+const BOARD_Y = 30;
+const BOARD_W = COLS * BLOCK; // 270
+const BOARD_H = ROWS * BLOCK; // 540
+const PANEL_GAP = 30; // entre tablero y paneles
+const LEFT_PANEL_X = BOARD_X - PANEL_GAP; // borde derecho del panel izquierdo
+const RIGHT_PANEL_X = BOARD_X + BOARD_W + PANEL_GAP; // borde izquierdo del panel derecho
+const PANEL_Y = BOARD_Y + 30;
+const NEXT_BOX = 4 * BLOCK;
+
+const GLOW = 12;
+const LABEL_SIZE = 10;
+const VALUE_SIZE = 18;
+
+// Mismo formato que el HUD de la plataforma
+const formatScore = (n: number) => n.toLocaleString("es-ES");
+const formatLevel = (n: number) => String(n).padStart(2, "0");
 
 // ── Motor ─────────────────────────────────────────────────────────────────────
 const MAX_DT = 50; // ms: tope por frame tras un parón (pestaña en segundo plano)
@@ -294,11 +330,182 @@ export function createCaidaEngine(
   }
 
   // ── Dibujo ──────────────────────────────────────────────────────────────────
-  // Provisional: el dibujo completo llega en el paso 5
-  function draw() {
-    ctx.fillStyle = "#0a0a0f";
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  // Familia real de next/font: el canvas no entiende var(--pixel)
+  const pixelFamily = getComputedStyle(canvas).getPropertyValue("--pixel").trim() || "monospace";
+  const font = (size: number) => `${size}px ${pixelFamily}`;
+
+  type CellPx = { x: number; y: number; color: Exclude<Cell, 0> };
+
+  function pieceCells(shape: Cell[][], ox: number, oy: number, size = BLOCK): CellPx[] {
+    const cells: CellPx[] = [];
+    for (let r = 0; r < shape.length; r++) {
+      for (let c = 0; c < shape[r].length; c++) {
+        const color = shape[r][c];
+        if (color) cells.push({ x: ox + c * size, y: oy + r * size, color });
+      }
+    }
+    return cells;
   }
+
+  // Tubo de neón: relleno con brillo en su color y núcleo oscuro. Se agrupa por
+  // color para fijar shadowBlur una vez por color y rellenar un solo trazado.
+  function drawBlocks(cells: CellPx[]) {
+    const byColor = new Map<Exclude<Cell, 0>, CellPx[]>();
+    for (const cell of cells) {
+      const group = byColor.get(cell.color);
+      if (group) group.push(cell);
+      else byColor.set(cell.color, [cell]);
+    }
+
+    ctx.save();
+    for (const [color, group] of byColor) {
+      ctx.shadowColor = PIECE_COLORS[color];
+      ctx.shadowBlur = GLOW;
+      ctx.fillStyle = PIECE_COLORS[color];
+      ctx.beginPath();
+      for (const { x, y } of group) ctx.rect(x + 2, y + 2, BLOCK - 4, BLOCK - 4);
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(10, 10, 15, 0.4)";
+    ctx.beginPath();
+    for (const { x, y } of cells) ctx.rect(x + 8, y + 8, BLOCK - 16, BLOCK - 16);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawWell() {
+    ctx.save();
+    ctx.strokeStyle = LINE;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.45; // cuadrícula tenue
+    ctx.beginPath();
+    for (let c = 1; c < COLS; c++) {
+      const x = BOARD_X + c * BLOCK + 0.5;
+      ctx.moveTo(x, BOARD_Y);
+      ctx.lineTo(x, BOARD_Y + BOARD_H);
+    }
+    for (let r = 1; r < ROWS; r++) {
+      const y = BOARD_Y + r * BLOCK + 0.5;
+      ctx.moveTo(BOARD_X, y);
+      ctx.lineTo(BOARD_X + BOARD_W, y);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(BOARD_X - 1, BOARD_Y - 1, BOARD_W + 2, BOARD_H + 2);
+    ctx.restore();
+  }
+
+  function drawGhost() {
+    const gy = rules.ghostY();
+    if (gy === s.current.y) return;
+    const cells = pieceCells(s.current.shape, BOARD_X + s.current.x * BLOCK, BOARD_Y + gy * BLOCK);
+    ctx.save();
+    ctx.strokeStyle = PIECE_COLORS[s.current.type as Exclude<Cell, 0>];
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 1.5;
+    for (const { x, y } of cells) ctx.strokeRect(x + 2.75, y + 2.75, BLOCK - 5.5, BLOCK - 5.5);
+    ctx.restore();
+  }
+
+  function drawStat(label: string, value: string, y: number) {
+    ctx.fillStyle = INK_DIM;
+    ctx.font = font(LABEL_SIZE);
+    ctx.fillText(label, LEFT_PANEL_X, y);
+    ctx.fillStyle = INK;
+    ctx.font = font(VALUE_SIZE);
+    ctx.fillText(value, LEFT_PANEL_X, y + 20);
+  }
+
+  function drawPanels() {
+    ctx.textBaseline = "top";
+
+    // Izquierdo: alineado a la derecha, pegado al tablero
+    ctx.textAlign = "right";
+    drawStat("PUNTOS", formatScore(s.score), PANEL_Y);
+    drawStat("LÍNEAS", String(s.lines), PANEL_Y + 72);
+    drawStat("NIVEL", formatLevel(s.level), PANEL_Y + 144);
+
+    // Derecho: pieza siguiente centrada en un recuadro de 4×4 casillas
+    ctx.textAlign = "left";
+    ctx.fillStyle = INK_DIM;
+    ctx.font = font(LABEL_SIZE);
+    ctx.fillText("SIGUIENTE", RIGHT_PANEL_X, PANEL_Y);
+
+    const boxY = PANEL_Y + 22;
+    ctx.strokeStyle = LINE;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(RIGHT_PANEL_X, boxY, NEXT_BOX, NEXT_BOX);
+
+    // Centra por las casillas ocupadas, no por la matriz (la I deja filas vacías)
+    const { shape } = s.next;
+    let minR = Infinity, maxR = -1, minC = Infinity, maxC = -1;
+    for (let r = 0; r < shape.length; r++) {
+      for (let c = 0; c < shape[r].length; c++) {
+        if (!shape[r][c]) continue;
+        minR = Math.min(minR, r);
+        maxR = Math.max(maxR, r);
+        minC = Math.min(minC, c);
+        maxC = Math.max(maxC, c);
+      }
+    }
+    const w = (maxC - minC + 1) * BLOCK;
+    const h = (maxR - minR + 1) * BLOCK;
+    const ox = RIGHT_PANEL_X + (NEXT_BOX - w) / 2 - minC * BLOCK;
+    const oy = boxY + (NEXT_BOX - h) / 2 - minR * BLOCK;
+    drawBlocks(pieceCells(shape, ox, oy));
+  }
+
+  function drawGameOver() {
+    ctx.fillStyle = "rgba(10, 10, 15, 0.78)";
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = INK;
+    ctx.shadowColor = PIECE_COLORS[3];
+    ctx.shadowBlur = 18;
+    ctx.font = font(32);
+    ctx.fillText("GAME OVER", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 22);
+    ctx.shadowBlur = 0;
+    ctx.font = font(14);
+    ctx.fillText(`PUNTAJE: ${formatScore(s.score)}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 26);
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    drawWell();
+
+    const cells: CellPx[] = [];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const color = s.board[r][c];
+        if (color) cells.push({ x: BOARD_X + c * BLOCK, y: BOARD_Y + r * BLOCK, color });
+      }
+    }
+    if (!s.over) {
+      drawGhost();
+      cells.push(...pieceCells(s.current.shape, BOARD_X + s.current.x * BLOCK, BOARD_Y + s.current.y * BLOCK));
+    }
+    drawBlocks(cells);
+
+    drawPanels();
+
+    if (s.over) drawGameOver();
+  }
+
+  // Si la fuente pixel aún no estaba lista, se redibuja al cargar
+  let destroyed = false;
+  document.fonts.load(font(LABEL_SIZE)).then(
+    () => {
+      if (!destroyed && started) draw();
+    },
+    () => {},
+  );
 
   // ── Bucle ───────────────────────────────────────────────────────────────────
   function emitStats() {
@@ -374,6 +581,7 @@ export function createCaidaEngine(
     },
 
     destroy() {
+      destroyed = true;
       stopLoop();
       unlisten();
     },
