@@ -24,6 +24,7 @@ function saveScore(entry: Omit<SavedScore, "at">) {
   } catch {}
 }
 
+// Por defecto, si el juego no declara initialStats en el registro
 const INITIAL_STATS: GameStats = { score: 0, lives: 3, level: 1 };
 
 // Fuera de jugar y pausa no cambian nada
@@ -35,8 +36,10 @@ export function GamePlayer({ game }: { game: Game }) {
   // undefined = juego sin implementar: se simula la partida
   const realGame = GAME_REGISTRY[game.id];
   const simulated = !realGame;
+  // referencia estable: sale del registro a nivel de módulo
+  const initialStats = realGame?.initialStats ?? INITIAL_STATS;
   // juntos: el nivel sube en el mismo tick en que el score cruza el umbral
-  const [stats, setStats] = useState(INITIAL_STATS);
+  const [stats, setStats] = useState(initialStats);
   const [phase, setPhase] = useState<GamePhase>(simulated ? "playing" : "ready");
   // null = aún no editado: usa el nombre de la sesión (o INVITADO)
   const [nameInput, setNameInput] = useState<string | null>(null);
@@ -101,14 +104,14 @@ export function GamePlayer({ game }: { game: Game }) {
   useLayoutEffect(() => {
     if (simulated) return;
     return () => {
-      setStats(INITIAL_STATS);
+      setStats(initialStats);
       setPhase("ready");
       setSaveState("idle");
     };
-  }, [simulated]);
+  }, [simulated, initialStats]);
 
   const restart = () => {
-    setStats(INITIAL_STATS);
+    setStats(initialStats);
     setPhase("playing");
     setSaveState("idle");
   };
