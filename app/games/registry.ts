@@ -1,10 +1,12 @@
 import type { ComponentType } from "react";
 import { AsteroidsCanvas } from "./asteroids/AsteroidsCanvas";
-import type { GameCanvasProps } from "./types";
+import { CaidaCanvas } from "./caida/CaidaCanvas";
+import type { GameCanvasProps, GameStats } from "./types";
 
 export interface GameDefinition {
   Canvas: ComponentType<GameCanvasProps>;
   controls: { keys: string; action: string }[]; // textos de la pantalla previa
+  initialStats?: GameStats; // si falta, { score: 0, lives: 3, level: 1 }
 }
 
 // Juegos reales por id de app/data/games.ts. Los que no están aquí son simulados.
@@ -17,5 +19,16 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       { keys: "ESPACIO", action: "DISPARAR" },
       { keys: "P", action: "PAUSAR" },
     ],
+  },
+  caida: {
+    Canvas: CaidaCanvas,
+    controls: [
+      { keys: "← →", action: "MOVER" },
+      { keys: "↑ X", action: "ROTAR" },
+      { keys: "↓", action: "BAJAR" },
+      { keys: "ESPACIO", action: "SOLTAR" },
+      { keys: "P", action: "PAUSAR" },
+    ],
+    initialStats: { score: 0, lives: 1, level: 1 },
   },
 };
