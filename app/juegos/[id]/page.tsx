@@ -79,6 +79,9 @@ async function GameDetail({ params }: Pick<Props, "params">) {
           </div>
           <h2 className="neon-cyan">{game.title}</h2>
           <p>{game.long}</p>
+          {game.credits && (
+            <div className="-mt-2 font-mono text-[11px] tracking-[0.12em] text-ink-dim">{game.credits}</div>
+          )}
           <div className="stat-strip">
             <div>
               <div className="l">Partidas</div>
