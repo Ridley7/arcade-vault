@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { ArkanoidCanvas } from "./arkanoid/ArkanoidCanvas";
 import { AsteroidsCanvas } from "./asteroids/AsteroidsCanvas";
 import { CaidaCanvas } from "./caida/CaidaCanvas";
 import type { GameCanvasProps, GameStats } from "./types";
@@ -30,5 +31,14 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       { keys: "P", action: "PAUSAR" },
     ],
     initialStats: { score: 0, lives: 1, level: 1 },
+  },
+  arkanoid: {
+    Canvas: ArkanoidCanvas,
+    controls: [
+      { keys: "← → RATÓN", action: "MOVER" },
+      { keys: "ESPACIO CLIC", action: "LANZAR" },
+      { keys: "M", action: "SONIDO" },
+      { keys: "P", action: "PAUSAR" },
+    ],
   },
 };
