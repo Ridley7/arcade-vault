@@ -2,8 +2,8 @@ export type GameCategory = "ARCADE" | "PUZZLE" | "SHOOTER" | "VERSUS";
 export type GameColor = "cyan" | "magenta" | "yellow" | "green";
 
 export interface Game {
-  id: string; // slug, ej. "bloque-buster"
-  title: string; // "BLOQUE BUSTER"
+  id: string; // slug, ej. "arkanoid"
+  title: string; // "ARKANOID"
   short: string; // descripción de tarjeta
   long: string; // descripción de detalle
   cat: GameCategory;
@@ -12,19 +12,22 @@ export interface Game {
   best: number; // mejor puntuación global
   plays: string; // "12.4K"
   controls?: string; // etiqueta de la ficha; si falta, "TECLADO / TÁCTIL"
+  credits?: string; // crédito de assets de terceros; si falta, la ficha no muestra nada
 }
 
 export const GAMES: Game[] = [
   {
-    id: "bloque-buster",
-    title: "BLOQUE BUSTER",
+    id: "arkanoid",
+    title: "ARKANOID",
     short: "Rebota la pelota y destruye muros de neón.",
-    long: "Pilota una nave-paleta y rebota un núcleo de plasma para pulverizar muros de bloques cromáticos. Cada nivel reorganiza la grilla en patrones imposibles. ¿Hasta dónde llegará tu racha?",
+    long: "Mueve la pala y rebota la bola para romper muros de bloques de colores. Cinco patrones que se repiten cada vez más rápido. Apunta con el borde de la pala y no dejes caer la bola.",
     cat: "ARCADE",
     cover: "cover-bricks",
     color: "cyan",
     best: 28450,
     plays: "12.4K",
+    controls: "TECLADO / RATÓN",
+    credits: "SPRITES: PETRAHEIM",
   },
   {
     id: "caida",
