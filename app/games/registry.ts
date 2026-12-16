@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { ArkanoidCanvas } from "./arkanoid/ArkanoidCanvas";
 import { AsteroidsCanvas } from "./asteroids/AsteroidsCanvas";
 import { CaidaCanvas } from "./caida/CaidaCanvas";
+import { SnakeCanvas } from "./snake/SnakeCanvas";
 import type { GameCanvasProps, GameStats } from "./types";
 
 export interface GameDefinition {
@@ -40,5 +41,14 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       { keys: "M", action: "SONIDO" },
       { keys: "P", action: "PAUSAR" },
     ],
+  },
+  snake: {
+    Canvas: SnakeCanvas,
+    controls: [
+      { keys: "← → ↑ ↓", action: "MOVER" },
+      { keys: "W A S D", action: "MOVER" },
+      { keys: "P", action: "PAUSAR" },
+    ],
+    initialStats: { score: 0, lives: 1, level: 1 },
   },
 };
