@@ -4,10 +4,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Estado
 
-Proyecto recién creado con `create-next-app` (plantilla por defecto aún en `app/page.tsx`). No hay tests ni test runner configurados. No es repo git todavía.
+Arcade Vault: portal de juegos retro con ranking online. SPEC 01–09 implementados. Repo git; rama principal `master`, una rama `spec-NN-slug` por spec, que se integra por PR. No hay tests ni test runner configurados.
 
-## Skills
-Usa siempre /frontend-design para diseñar la interfaz de usuario.
+## Comandos
+
+- `npm run dev`: servidor en http://localhost:3000.
+- `npm run build`: build de producción, también valida tipos.
+- `npm run lint`: ESLint 10 (flat config).
+- `npx tsc --noEmit`: solo tipos.
+
+## Skills y flujo de trabajo
+
+- Usa siempre `/frontend-design` para diseñar la interfaz de usuario.
+- Spec Driven Design: las funcionalidades grandes empiezan por un spec en `specs/NN-slug.md`. Las tres skills siguientes solo las lanza el usuario:
+  - `/spec`: diseña un spec general.
+  - `/add-game <carpeta de references/started-games/ o descripción>`: diseña el spec de un juego real. No escribe código.
+  - `/spec-impl <NN>`: implementa un spec en estado `Aprobado`, con una pausa por paso para revisar el diff.
+- El estado `Aprobado` lo pone el usuario, nunca el agente. Config en `specs/.spec-config.yml`: crea la rama automáticamente y no hace commits.
+- Skills del proyecto en `.claude/skills/`. `frontend-design`, `spec` y `spec-impl` son externas (`skills-lock.json`, copia en `.agents/skills/`); `add-game` es propia.
+- `references/`: plantillas de UI y juegos originales. Es material de consulta; la app no importa nada de ahí.
+- Capturas de Playwright en `.playwright-screenshots/` (ignorada por git).
 
 ## Stack
 
@@ -21,9 +37,25 @@ Usa siempre /frontend-design para diseñar la interfaz de usuario.
   - `partialPrefetching: true`
   - `experimental.agentFeedback: true`
   - Tailwind se procesa vía regla de Turbopack (`*.css` → loader `@tailwindcss/turbopack`), no vía PostCSS (no existe `postcss.config`).
-- Tailwind v4: config CSS-first en `app/globals.css` (`@import "tailwindcss"` + `@theme inline`); no hay `tailwind.config.*`. Tokens `background`/`foreground` y fuentes Geist (`--font-geist-sans/mono`, cargadas con `next/font` en `app/layout.tsx`).
+- Tailwind v4: config CSS-first en `app/globals.css` (`@import "tailwindcss"` + `@theme inline`); no hay `tailwind.config.*`. Tokens del tema como utilidades: `bg`, `ink`, `line`, `cyan`, `magenta`, `yellow`, `green`… (`bg-bg-2`, `text-ink-dim`). Fuentes Press Start 2P (`font-pixel`) y JetBrains Mono (`font-mono`), con Courier Prime de reserva, cargadas con `next/font` en `app/layout.tsx`.
 - Layout usa el tipo global `LayoutProps<"/">` (typed routes generados por Next en `.next/types`).
 - Alias de import: `@/*` → raíz del proyecto.
+
+## Rutas y funcionalidades
+
+- `/` landing, `/juegos` biblioteca, `/juegos/[id]` ficha con ranking, `/juegos/[id]/jugar` reproductor, `/salon` Salón de la Fama, `/acerca` con formulario de contacto, `/login`.
+- Login simulado: `AuthProvider` guarda el usuario en `localStorage` (`av_user`). No usa Supabase Auth.
+- Contacto: la Server Action `sendContact` (`app/acerca/actions.ts`) envía con Resend; validación en `app/lib/contact.ts`. Necesita `RESEND_API_KEY`, `CONTACT_TO_EMAIL` y `CONTACT_FROM_EMAIL` en `.env.local` (plantilla: `.env.template`).
+
+## Juegos
+
+- Reales, los de `GAME_REGISTRY` (`app/games/registry.ts`): `asteroids`, `caida`, `arkanoid`, `snake` y muchos mas ubicados en C:\Users\gonza\Documents\Udemy\Curso Claude Code\05-arcade-vault\references\implemented-games.md. El resto de `GAMES` (`app/data/games.ts`) no tiene motor ni fila en `games`, así que no se ve en la app.
+- Cada juego vive en `app/games/<id>/`: `engine.ts` (motor canvas 800×600, TypeScript sin React) y `<Nombre>Canvas.tsx` (Client Component que traduce `phase` a llamadas al motor). Assets en `public/games/<id>/`.
+- Contrato en `app/games/types.ts`: el juego recibe `phase` (`ready` | `playing` | `paused` | `over`) y avisa con `onStats` y `onGameOver`. `GamePlayer` gestiona HUD, pantalla previa, pausa (tecla P reservada, `blur`, pestaña oculta) y guardado.
+- Vidas o nivel iniciales distintos de 3 y 1: `initialStats` en el registro.
+- Reglas del motor: estado dentro de la instancia (Strict Mode crea dos), movimiento según `dt`, listeners en fase de captura y `destroy()` que lo limpie todo. Teclado compartido en `app/games/keyboard.ts`.
+- Antes de crear o tocar un juego, leer `.claude/skills/add-game/references/contrato-plataforma.md`. Es una foto tras SPEC 06: si difiere del código, manda el código.
+- Publicar un juego, en este orden: metadatos en `games.ts`, motor y canvas, entrada en `GAME_REGISTRY` y, al final, su fila en `games` con una migración. Con la fila y sin registro saldría como simulado; con registro y sin fila, la ruta muestra "no encontrado".
 
 ## Supabase
 
@@ -37,8 +69,8 @@ Usa siempre /frontend-design para diseñar la interfaz de usuario.
 - Migraciones: se aplican con `apply_migration` y su SQL se guarda también en `supabase/migrations/<version>_<nombre>.sql`, con la versión que devuelva `list_migrations`. Tras cada migración, regenerar `app/lib/supabase/database.types.ts` con `generate_typescript_types` (no editarlo a mano).
 - Clientes tipados: `client.ts` y `server.ts` devuelven `SupabaseClient<Database>`.
 - Esquema actual (`public`):
-  - `games` (`id` slug, `title`, `created_at`): una fila por juego real; hoy solo `asteroids`. Solo lectura para `anon`/`authenticated`.
+  - `games` (`id` slug, `title`, `created_at`): una fila por juego real: `asteroids`, `caida`, `arkanoid`, `snake`. Solo lectura para `anon`/`authenticated`.
   - `scores` (`id`, `game_id` → `games`, `name` `^[A-Z0-9_-]{1,10}$`, `score` 0–99.999.999, `created_at`): lectura e inserción anónimas; `INSERT` solo sobre `game_id`, `name`, `score`. Sin `UPDATE`/`DELETE`.
   - Vista `leaderboard` (`security_invoker`): mejor marca por `(game_id, name)`; empate → la más antigua.
-- Catálogo visible = juegos con fila en `games`. `loadCatalog()` de `app/lib/catalog.ts` (Server Components, dentro de `<Suspense>`) devuelve los `Game` de `app/data/games.ts` con esos ids, o `null` si Supabase falla. Lo usan home, `/juegos`, `/salon`, `/juegos/[id]` y `/juegos/[id]/jugar` (id fuera del catálogo → `notFound()`, que responde 200 con `noindex` por ir dentro de `<Suspense>`). Para publicar un juego: añadir sus metadatos en `games.ts` y su fila en `games` con una migración.
-- Juegos reales = los de `GAME_REGISTRY` (`app/games/registry.ts`). Usan `app/lib/leaderboard.ts` (`getLeaderboard`, `getPlayerBest`, `insertScore`, `sanitizeName`) y no escriben en `av_scores`. Los simulados siguen con `seededScores` y `av_scores`. Un juego real nuevo necesita su fila en `games` vía migración (si no, falla la FK al guardar).
+- Catálogo visible = juegos con fila en `games`. `loadCatalog()` de `app/lib/catalog.ts` (Server Components, dentro de `<Suspense>`) devuelve los `Game` de `app/data/games.ts` con esos ids, o `null` si Supabase falla. Lo usan home, `/juegos`, `/salon`, `/juegos/[id]` y `/juegos/[id]/jugar` (id fuera del catálogo → `notFound()`, que responde 200 con `noindex` por ir dentro de `<Suspense>`).
+- Puntuaciones de los juegos reales: `app/lib/leaderboard.ts` (`getLeaderboard`, `getPlayerBest`, `insertScore`, `sanitizeName`). No escriben en `av_scores` (`localStorage`), que junto con `seededScores` queda solo para los simulados.
