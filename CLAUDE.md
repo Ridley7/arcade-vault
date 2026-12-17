@@ -22,6 +22,8 @@ Arcade Vault: portal de juegos retro con ranking online. SPEC 01–09 implementa
   - `/spec-impl <NN>`: implementa un spec en estado `Aprobado`, con una pausa por paso para revisar el diff.
 - El estado `Aprobado` lo pone el usuario, nunca el agente. Config en `specs/.spec-config.yml`: crea la rama automáticamente y no hace commits.
 - Skills del proyecto en `.claude/skills/`. `frontend-design`, `spec` y `spec-impl` son externas (`skills-lock.json`, copia en `.agents/skills/`); `add-game` es propia.
+- Agente `game-planner` (`.claude/agents/game-planner.md`): decide qué juego encaja como siguiente y deja el texto listo para `/add-game`. Usarlo para pedir ideas, valorar un juego concreto o aceptar, rechazar o aplazar una sugerencia. No escribe specs ni código.
+  - Memoria en `.claude/agent-memory/game-planner/` y To Do en `references/game-suggestions-todo.md`. Los mantiene el agente; el usuario puede editar el To Do a mano.
 - `references/`: plantillas de UI y juegos originales. Es material de consulta; la app no importa nada de ahí.
 - Capturas de Playwright en `.playwright-screenshots/` (ignorada por git).
 
