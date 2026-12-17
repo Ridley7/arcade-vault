@@ -25,6 +25,7 @@ Arcade Vault: portal de juegos retro con ranking online. SPEC 01–09 implementa
 - Agente `game-planner` (`.claude/agents/game-planner.md`): decide qué juego encaja como siguiente y deja el texto listo para `/add-game`. Usarlo para pedir ideas, valorar un juego concreto o aceptar, rechazar o aplazar una sugerencia. No escribe specs ni código.
   - Memoria en `.claude/agent-memory/game-planner/` y To Do en `references/game-suggestions-todo.md`. Los mantiene el agente; el usuario puede editar el To Do a mano.
 - Agente `game-jam` (`.claude/agents/game-jam.md`): a partir de un tema, diseña un juego y escribe al menos 2 specs en `Borrador` (base y ampliaciones) en `specs/game-jam/<game-id>/`, sin número. No implementa. Para usar uno, el usuario lo mueve a `specs/NN-slug.md`, lo numera y lo aprueba.
+- Agente `skin-designer` (`.claude/agents/skin-designer.md`): audita que cada juego real tenga las skins `clasico` (por defecto), `retro` y `neon`, legibles en oscuro y con selector, y escribe en `specs/NN-slug.md` el spec en `Borrador` para lo que falte. No implementa.
 - `references/`: plantillas de UI y juegos originales. Es material de consulta; la app no importa nada de ahí.
 - Capturas de Playwright en `.playwright-screenshots/` (ignorada por git).
 
