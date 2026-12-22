@@ -26,17 +26,6 @@ export const BLOCK_SPRITES: Record<BlockColor, SpriteFrame> = {
   green: blockFrame(32, 208),
 };
 
-// Si falla la imagen. Siguen el color visible del sprite, que no siempre es el de su nombre
-export const BLOCK_FALLBACK_COLORS: Record<BlockColor, string> = {
-  gray: "#6a6a80",
-  red: "#c0283c",
-  yellow: "#d8b848",
-  cyan: "#48c898",
-  magenta: "#6030f0",
-  hotpink: "#f87820",
-  green: "#48a0f0",
-};
-
 const explosionFrames = (sy: number) => [256, 288, 320, 352].map((sx) => blockFrame(sx, sy));
 
 export const EXPLOSION_SPRITES: Record<BlockColor, readonly SpriteFrame[]> = {
