@@ -1,6 +1,6 @@
 # SPEC 11 — Skins de ARKANOID
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 08, SPEC 10
 > **Fecha:** 2026-12-22
 > **Objetivo:** Dar a ARKANOID sus skins `clasico`, `retro` y `neon` sobre el sistema de skins y el selector de SPEC 10, sin cambiar sus reglas.
