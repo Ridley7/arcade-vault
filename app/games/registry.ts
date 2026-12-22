@@ -6,6 +6,7 @@ import { ASTEROIDS_SKINS } from "./asteroids/skins";
 import { CaidaCanvas } from "./caida/CaidaCanvas";
 import { CAIDA_SKINS } from "./caida/skins";
 import { SnakeCanvas } from "./snake/SnakeCanvas";
+import { SNAKE_SKINS } from "./snake/skins";
 import { SKIN_IDS, type SkinId, type SkinSwatch } from "./skins";
 import type { GameCanvasProps, GameStats } from "./types";
 
@@ -72,5 +73,10 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       { keys: "P", action: "PAUSAR" },
     ],
     initialStats: { score: 0, lives: 1, level: 1 },
+    // En clasico cuerpo y cabeza salen del mismo verde: es fiel al juego
+    skins: swatches(SNAKE_SKINS, (s) => ({
+      bg: s.background,
+      colors: [s.body.color, s.head.color, s.fruit.color],
+    })),
   },
 };
