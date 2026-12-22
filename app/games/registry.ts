@@ -4,6 +4,7 @@ import { ARKANOID_SKINS } from "./arkanoid/skins";
 import { AsteroidsCanvas } from "./asteroids/AsteroidsCanvas";
 import { ASTEROIDS_SKINS } from "./asteroids/skins";
 import { CaidaCanvas } from "./caida/CaidaCanvas";
+import { CAIDA_SKINS } from "./caida/skins";
 import { SnakeCanvas } from "./snake/SnakeCanvas";
 import { SKIN_IDS, type SkinId, type SkinSwatch } from "./skins";
 import type { GameCanvasProps, GameStats } from "./types";
@@ -44,6 +45,11 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       { keys: "P", action: "PAUSAR" },
     ],
     initialStats: { score: 0, lives: 1, level: 1 },
+    // T, J y L: con I, T y O, clasico y neon saldrían casi iguales
+    skins: swatches(CAIDA_SKINS, (s) => ({
+      bg: s.background,
+      colors: [s.pieces[3], s.pieces[6], s.pieces[7]],
+    })),
   },
   arkanoid: {
     Canvas: ArkanoidCanvas,
