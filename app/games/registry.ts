@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { ArkanoidCanvas } from "./arkanoid/ArkanoidCanvas";
+import { ARKANOID_SKINS } from "./arkanoid/skins";
 import { AsteroidsCanvas } from "./asteroids/AsteroidsCanvas";
 import { ASTEROIDS_SKINS } from "./asteroids/skins";
 import { CaidaCanvas } from "./caida/CaidaCanvas";
@@ -52,6 +53,10 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       { keys: "M", action: "SONIDO" },
       { keys: "P", action: "PAUSAR" },
     ],
+    skins: swatches(ARKANOID_SKINS, (s) => ({
+      bg: s.background,
+      colors: [s.blocks.colors.red, s.blocks.colors.yellow, s.paddle.color],
+    })),
   },
   snake: {
     Canvas: SnakeCanvas,
