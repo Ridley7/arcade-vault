@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Estado
 
-Arcade Vault: portal de juegos retro con ranking online. SPEC 01–09 implementados. Repo git; rama principal `master`, una rama `spec-NN-slug` por spec, que se integra por PR. No hay tests ni test runner configurados.
+Arcade Vault: portal de juegos retro con ranking online. SPEC 01–09 implementados; SPEC 10 (skins) en curso. Repo git; rama principal `master`, una rama `spec-NN-slug` por spec, que se integra por PR. No hay tests ni test runner configurados.
 
 ## Comandos
 
@@ -22,6 +22,10 @@ Arcade Vault: portal de juegos retro con ranking online. SPEC 01–09 implementa
   - `/spec-impl <NN>`: implementa un spec en estado `Aprobado`, con una pausa por paso para revisar el diff.
 - El estado `Aprobado` lo pone el usuario, nunca el agente. Config en `specs/.spec-config.yml`: crea la rama automáticamente y no hace commits.
 - Skills del proyecto en `.claude/skills/`. `frontend-design`, `spec` y `spec-impl` son externas (`skills-lock.json`, copia en `.agents/skills/`); `add-game` es propia.
+- Agente `game-planner` (`.claude/agents/game-planner.md`): decide qué juego encaja como siguiente y deja el texto listo para `/add-game`. Usarlo para pedir ideas, valorar un juego concreto o aceptar, rechazar o aplazar una sugerencia. No escribe specs ni código.
+  - Memoria en `.claude/agent-memory/game-planner/` y To Do en `references/game-suggestions-todo.md`. Los mantiene el agente; el usuario puede editar el To Do a mano.
+- Agente `game-jam` (`.claude/agents/game-jam.md`): a partir de un tema, diseña un juego y escribe al menos 2 specs en `Borrador` (base y ampliaciones) en `specs/game-jam/<game-id>/`, sin número. No implementa. Para usar uno, el usuario lo mueve a `specs/NN-slug.md`, lo numera y lo aprueba.
+- Agente `skin-designer` (`.claude/agents/skin-designer.md`): audita que cada juego real tenga las skins `clasico` (por defecto), `retro` y `neon`, legibles en oscuro y con selector, y escribe en `specs/NN-slug.md` el spec en `Borrador` para lo que falte. No implementa.
 - `references/`: plantillas de UI y juegos originales. Es material de consulta; la app no importa nada de ahí.
 - Capturas de Playwright en `.playwright-screenshots/` (ignorada por git).
 
@@ -53,8 +57,9 @@ Arcade Vault: portal de juegos retro con ranking online. SPEC 01–09 implementa
 - Cada juego vive en `app/games/<id>/`: `engine.ts` (motor canvas 800×600, TypeScript sin React) y `<Nombre>Canvas.tsx` (Client Component que traduce `phase` a llamadas al motor). Assets en `public/games/<id>/`.
 - Contrato en `app/games/types.ts`: el juego recibe `phase` (`ready` | `playing` | `paused` | `over`) y avisa con `onStats` y `onGameOver`. `GamePlayer` gestiona HUD, pantalla previa, pausa (tecla P reservada, `blur`, pestaña oculta) y guardado.
 - Vidas o nivel iniciales distintos de 3 y 1: `initialStats` en el registro.
+- Skins (SPEC 10): todo juego real nace con `clasico` (por defecto, aspecto original), `retro` y `neon`, declaradas en `app/games/<id>/skins.ts` como `Record<SkinId, …>`. El motor no tiene colores, grosores ni fuentes propios: dibuja desde la skin y expone `setSkin`. El registro declara `skins` (muestras derivadas de la paleta) y `GamePlayer` muestra el selector; la elección se guarda por juego en `localStorage` (`av_skins`). Tipos comunes en `app/games/skins.ts`. Hoy solo ASTEROIDS las tiene; CAÍDA, ARKANOID y SNAKE reciben `skin` y la ignoran hasta su spec.
 - Reglas del motor: estado dentro de la instancia (Strict Mode crea dos), movimiento según `dt`, listeners en fase de captura y `destroy()` que lo limpie todo. Teclado compartido en `app/games/keyboard.ts`.
-- Antes de crear o tocar un juego, leer `.claude/skills/add-game/references/contrato-plataforma.md`. Es una foto tras SPEC 06: si difiere del código, manda el código.
+- Antes de crear o tocar un juego, leer `.claude/skills/add-game/references/contrato-plataforma.md`. Es una foto tras SPEC 10: si difiere del código, manda el código.
 - Publicar un juego, en este orden: metadatos en `games.ts`, motor y canvas, entrada en `GAME_REGISTRY` y, al final, su fila en `games` con una migración. Con la fila y sin registro saldría como simulado; con registro y sin fila, la ruta muestra "no encontrado".
 
 ## Supabase
