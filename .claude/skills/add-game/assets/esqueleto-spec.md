@@ -8,7 +8,7 @@ Forma que debe tener `specs/NN-juego-<id>.md`. No es texto para copiar a ciegas:
 # SPEC NN — Juego real <TÍTULO>
 
 > **Estado:** Borrador
-> **Depende de:** SPEC 05, SPEC 06
+> **Depende de:** SPEC 05, SPEC 06, SPEC 10
 > **Fecha:** <fecha del contexto>
 > **Objetivo:** <Portar el … de `references/started-games/<carpeta>/` | Crear …> como juego real de Arcade Vault, con partida en el Reproductor y ranking en Supabase.
 
@@ -24,7 +24,8 @@ Sigue el contrato juego ↔ plataforma de SPEC 05 y el leaderboard de SPEC 06; a
 - <Renombrar <SIMULADO> a <TÍTULO>: título, id `<id>` y URL `/juegos/<id>`. | Nueva entrada `<id>` en `app/data/games.ts`.>
 - Motor en TypeScript, sin React, con las reglas de <la referencia | este spec>.
 - Componente canvas que monta el motor dentro del CRT.
-- Registro en `GAME_REGISTRY` con los controles de la pantalla previa.
+- Registro en `GAME_REGISTRY` con los controles de la pantalla previa y las muestras de skin.
+- Skins `clasico` (por defecto), `retro` y `neon` en `app/games/<id>/skins.ts`, elegibles con el selector del Reproductor.
 - Fila `<id>` en la tabla `games` mediante migración: el juego aparece en el catálogo con ranking real en la ficha y en el Salón.
 - Ficha: descripción <corregida> y etiqueta `<controls>`.
 - <Assets en `public/games/<id>/`, si aplica.>
@@ -59,7 +60,7 @@ Sin cambios de esquema. <Si se renombra un id simulado: no hay puntuaciones que 
 
 ### `app/games/<id>/engine.ts` (nuevo)
 
-<Interfaz `XEngine` con `start`, `pause`, `resume`, `end`, `destroy` y `createXEngine(canvas, callbacks)`, igual que SPEC 05. Solo detalla lo que cambie.>
+<Interfaz `XEngine` con `start`, `pause`, `resume`, `end`, `setSkin`, `destroy` y `createXEngine(canvas, callbacks, initialSkin)`, igual que SPEC 05 y SPEC 10. Solo detalla lo que cambie.>
 
 <Estado propio relevante: tablero, piezas, niveles… como tipos cortos.>
 
@@ -70,7 +71,42 @@ Sin cambios de esquema. <Si se renombra un id simulado: no hay puntuaciones que 
 | <…> | <…> |
 | P | PAUSAR |
 
+`skins` se deriva de `<X>_SKINS`: `bg` = `<token de fondo>`, `colors` = `[<token 1>, <token 2>, <token 3>]`. No se repiten hex.
+
 <Si se amplía el contrato: nuevos campos de `GameDefinition` / `GameStats` y su valor para ASTEROIDS, para que no cambie.>
+
+### `app/games/<id>/skins.ts` (nuevo)
+
+`<X>Skin` describe todo lo que dibuja el motor. `<X>_SKINS: Record<SkinId, <X>Skin>`: si falta una skin, no compila. Modelo: `app/games/asteroids/skins.ts` (SPEC 10).
+
+<Colores fijos del dibujo de la referencia, con línea y valor: son la columna `clasico`.>
+
+| Token | Usa | `clasico` | `retro` | `neon` |
+| --- | --- | --- | --- | --- |
+| `background` | <…> | <original> | <…> | <…> |
+| Luminancia del fondo | | <…> | <…> | <…> |
+| `veil` (antes del overlay final) | nuevo | no hay | <rgba> | <rgba> |
+| `text` (HUD) | <…> | <…> | <…> | <…>, brillo <n> |
+| `title` (`GAME OVER`) | <…> | <…> | <…> | <…> |
+| `textDim` (`PUNTAJE`) | <…> | <…> | <…> | <…> |
+| `accent` | <…> | <…> | <…> | <…> |
+| <un token por elemento de juego: color, relleno o trazo w, brillo r> | <…> | <…> | <…> | <…> |
+| `font.<uso>` | <…> | <original> | `<n>px PIXEL` | <…> |
+
+- `clasico` es el aspecto original, idéntico carácter a carácter.
+- `retro`: <concepto en una frase>. `neon`: <concepto en una frase>. Se distinguen de un vistazo por <forma, trazo, brillo>.
+- Las tres conservan geometría, tamaños, colisiones, velocidades, puntos y azar.
+
+#### Contrastes calculados
+
+WCAG 2 sobre el fondo de cada skin, en el centro y en la esquina oscurecida por la viñeta de `.crt-screen::before`. El brillo no cuenta.
+
+| Elemento | `clasico` centro / esquina | `retro` centro / esquina | `neon` centro / esquina | Mínimo |
+| --- | --- | --- | --- | --- |
+| <texto> | <…> | <…> | <…> | 4,5 |
+| <elemento de juego> | <…> | <…> | <…> | 3 |
+
+<Texto final sobre el velo en el peor caso (velo sobre el elemento más claro). Fallos de `clasico` señalados, sin corregir.>
 
 ## Comportamiento
 
@@ -97,6 +133,7 @@ Hay <N> diferencias con la referencia:
 - HUD de la plataforma: puntuación = <…>, vidas = <…>, nivel = <…>.
 - HUD del canvas: <qué muestra y dónde, con margen para las esquinas del CRT>.
 - <Ratón: coordenadas escaladas; el clic que empieza la partida no cuenta como acción.>
+- Skins: heredado de SPEC 10. El selector aparece por declarar `skins`; `setSkin` redibuja en pausa sin tocar la partida. El motor no tiene literales de color, `lineWidth` ni `font`, y cada grupo de dibujo deja `shadowBlur` a 0.
 
 ### Teclado
 
@@ -120,6 +157,7 @@ Heredado de SPEC 06 sin cambios: GUARDAR PUNTUACIÓN inserta en `scores` con `ga
 app/
   games/
     <id>/
+      skins.ts                    (nuevo: <X>Skin y <X>_SKINS)
       engine.ts                   (nuevo)
       <Nombre>Canvas.tsx          (nuevo, "use client")
     registry.ts                   (modifica)
@@ -137,10 +175,11 @@ app/lib/supabase/database.types.ts                 (regenerado)
 2. Portar las reglas a `app/games/<id>/engine.ts` con tipos estrictos y estado en la instancia. `npx tsc --noEmit` pasa.
 3. <Paso por bloque grande de reglas si el motor supera ~50 líneas de lógica nueva: tablero, colisiones, niveles, HUD…>
 4. Crear `<Nombre>Canvas.tsx` con el patrón de `AsteroidsCanvas.tsx` y registrarlo en `GAME_REGISTRY`. `npx tsc --noEmit` pasa.
-5. <Assets: copiarlos a `public/games/<id>/` y precargarlos.>
-6. <Ampliación del contrato, si la hay, comprobando que ASTEROIDS no cambia.>
-7. Aplicar la migración `add_game_<id>` con `apply_migration`, guardar el SQL en `supabase/migrations/` con la versión de `list_migrations` y regenerar `database.types.ts`. `/juegos/<id>/jugar` carga la partida real.
-8. Ejecutar `npm run lint` y `npm run build`, y recorrer los criterios de aceptación en el navegador.
+5. Skins: `app/games/<id>/skins.ts` con `clasico`, `retro` y `neon`; el motor dibuja solo desde la skin y expone `setSkin`; `skins` en el registro. Comprobar con `localStorage.setItem("av_skins", '{"<id>":"neon"}')` y recarga, y con el selector.
+6. <Assets: copiarlos a `public/games/<id>/` y precargarlos.>
+7. <Ampliación del contrato, si la hay, comprobando que ASTEROIDS no cambia.>
+8. Aplicar la migración `add_game_<id>` con `apply_migration`, guardar el SQL en `supabase/migrations/` con la versión de `list_migrations` y regenerar `database.types.ts`. `/juegos/<id>/jugar` carga la partida real.
+9. Ejecutar `npm run lint` y `npm run build`, y recorrer los criterios de aceptación en el navegador.
 
 ## Criterios de aceptación
 
@@ -161,6 +200,16 @@ app/lib/supabase/database.types.ts                 (regenerado)
 - [ ] <Condición de subida de nivel y qué cambia.>
 - [ ] Puntuación, vidas y nivel coinciden siempre en el HUD de la plataforma y en el del canvas.
 - [ ] <Criterio 60 Hz vs 144 Hz si se pasó lógica por frame a `dt`.>
+
+**Skins** (heredado de SPEC 10)
+
+- [ ] <TÍTULO> se ve y se juega con `clasico`, `retro` y `neon`, con capturas de las tres en `.playwright-screenshots/`.
+- [ ] Sin `av_skins` usa `clasico`; tras elegir `neon` y recargar sigue en `neon`.
+- [ ] En `app/games/<id>/engine.ts` no queda ningún hex, `rgb`, `rgba`, nombre de color, `lineWidth` numérico ni `font` literal fuera de la skin.
+- [ ] Quitar una skin de `<X>_SKINS` hace fallar `npx tsc --noEmit`.
+- [ ] La skin solo llega a funciones de dibujo; reglas, colisiones y puntos no la reciben.
+- [ ] Cambiar de skin en pausa redibuja al momento y conserva la partida.
+- [ ] Cada contraste de las tablas cumple su mínimo (texto 4,5:1, elementos de juego 3:1), salvo los fallos señalados de `clasico`.
 
 **Pausa** (heredado)
 

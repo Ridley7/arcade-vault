@@ -7,8 +7,10 @@ import { isForeignKey, SCROLL_KEYS } from "@/app/games/keyboard";
 import { GAME_REGISTRY } from "@/app/games/registry";
 import type { GamePhase, GameStats } from "@/app/games/types";
 import { filterName, insertScore, sanitizeName } from "@/app/lib/leaderboard";
+import { useGameSkin } from "@/app/lib/skin-store";
 import { createClient } from "@/app/lib/supabase/client";
 import { useAuth } from "./AuthProvider";
+import { SkinPicker } from "./SkinPicker";
 
 type SavedScore = { game: string; score: number; name: string; at: number };
 // idle → saving → saved | error (error permite reintentar)
@@ -33,6 +35,7 @@ const togglePhase = (p: GamePhase): GamePhase => (p === "paused" ? "playing" : p
 
 export function GamePlayer({ game }: { game: Game }) {
   const { user } = useAuth();
+  const [skin, setSkin] = useGameSkin(game.id);
   // undefined = juego sin implementar: se simula la partida
   const realGame = GAME_REGISTRY[game.id];
   const simulated = !realGame;
@@ -77,7 +80,10 @@ export function GamePlayer({ game }: { game: Game }) {
   useEffect(() => {
     if (simulated || (phase !== "playing" && phase !== "paused")) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "p" || e.repeat || isForeignKey(e)) return;
+      if (e.key.toLowerCase() !== "p" || e.repeat) return;
+      // Con el foco en el selector de skin, P también pausa y reanuda
+      const onRadio = e.target instanceof HTMLInputElement && e.target.type === "radio";
+      if (!onRadio && isForeignKey(e)) return;
       setPhase(togglePhase);
     };
     window.addEventListener("keydown", onKeyDown);
@@ -179,13 +185,28 @@ export function GamePlayer({ game }: { game: Game }) {
         </div>
       </div>
 
+      {/* Fuera del CRT: en ready, un clic dentro empieza la partida */}
+      {realGame?.skins && (
+        <SkinPicker
+          gameId={game.id}
+          swatches={realGame.skins}
+          value={skin}
+          onChange={(next) => {
+            setSkin(next);
+            // Jugando, el foco sale del selector: flechas y Espacio vuelven al juego.
+            // Mover el foco no dispara el blur de window, así que no pausa.
+            if (phase === "playing" && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          }}
+        />
+      )}
+
       <div
         className={phase === "ready" ? "crt cursor-pointer" : "crt"}
         onClick={phase === "ready" ? () => setPhase("playing") : undefined}
       >
         <div className="crt-screen">
           {realGame ? (
-            <realGame.Canvas phase={phase} onStats={setStats} onGameOver={() => setPhase("over")} />
+            <realGame.Canvas phase={phase} skin={skin} onStats={setStats} onGameOver={() => setPhase("over")} />
           ) : (
             <div className="game-arena">
               <div className="grid-floor" />

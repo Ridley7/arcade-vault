@@ -1,12 +1,24 @@
 // Port de references/started-games/02-asteroids/game.js
 import { isForeignKey, SCROLL_KEYS } from "../keyboard";
 import type { GameCanvasProps, GameStats } from "../types";
+import type { SkinId } from "../skins";
+import {
+  ASTEROIDS_SKINS,
+  FALLBACK_FAMILY,
+  PIXEL_FAMILY,
+  type AsteroidSize,
+  type AsteroidsSkin,
+  type FontSpec,
+  type Paint,
+  type ShapePaint,
+} from "./skins";
 
 export interface AsteroidsEngine {
   start(): void; // arranca el bucle de una partida nueva
   pause(): void; // detiene el bucle y suelta todas las teclas
   resume(): void; // reanuda sin contar el tiempo en pausa
   end(): void; // fuerza el fin de partida (botón FIN)
+  setSkin(skin: SkinId): void; // cambia la skin; si el bucle está parado, redibuja ya
   destroy(): void; // cancela requestAnimationFrame y quita los listeners
 }
 
@@ -30,6 +42,33 @@ const wrap = (v: number, max: number) => ((v % max) + max) % max;
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const randInt = (min: number, max: number) => Math.floor(rand(min, max + 1));
+
+// ── Pintura desde la skin ─────────────────────────────────────────────────────
+// Cada grupo de dibujo fija su brillo y lo deja a 0 al terminar
+function setGlow(ctx: Ctx, paint: Paint, glow = paint.glow) {
+  ctx.shadowColor = paint.color;
+  ctx.shadowBlur = glow;
+}
+
+function clearGlow(ctx: Ctx) {
+  ctx.shadowBlur = 0;
+}
+
+// Rellena o traza el trazado actual según la forma de la skin
+function paintShape(ctx: Ctx, paint: ShapePaint) {
+  if (paint.fill) {
+    ctx.fillStyle = paint.color;
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = paint.color;
+    ctx.lineWidth = paint.lineWidth;
+    ctx.stroke();
+  }
+}
+
+// pixelFamily: familia real de --pixel, resuelta por el motor
+const fontOf = (f: FontSpec, pixelFamily: string) =>
+  `${f.bold ? "bold " : ""}${f.px}px ${f.family === PIXEL_FAMILY ? pixelFamily : f.family}`;
 
 // ── Bala ──────────────────────────────────────────────────────────────────────
 class Bullet {
@@ -56,16 +95,19 @@ class Bullet {
     if (this.ttl <= 0) this.dead = true;
   }
 
-  draw(ctx: Ctx) {
-    ctx.fillStyle = "#fff";
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-    ctx.fill();
+  // Añade su subtrazado: todas las balas se rellenan juntas
+  draw(ctx: Ctx, skin: AsteroidsSkin) {
+    const r = this.radius;
+    if (skin.bullet.shape === "square") {
+      ctx.rect(this.x - r, this.y - r, r * 2, r * 2);
+    } else {
+      ctx.moveTo(this.x + r, this.y);
+      ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+    }
   }
 }
 
 // ── Asteroide ─────────────────────────────────────────────────────────────────
-type AsteroidSize = 1 | 2 | 3;
 
 const RADII: Record<AsteroidSize, number> = { 1: 16, 2: 30, 3: 50 };
 const SPEEDS: Record<AsteroidSize, number> = { 1: 85, 2: 55, 3: 32 };
@@ -117,17 +159,14 @@ class Asteroid {
     return [new Asteroid(this.x, this.y, size), new Asteroid(this.x, this.y, size)];
   }
 
+  // Añade su subtrazado: los asteroides del mismo color se pintan juntos.
+  // No lee la skin: la forma es la misma en todas.
   draw(ctx: Ctx) {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.rot);
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 1.5;
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    for (const [x, y] of this.verts) ctx.lineTo(x, y);
+    this.verts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.closePath();
-    ctx.stroke();
     ctx.restore();
   }
 }
@@ -158,22 +197,25 @@ class PowerUp {
     if (this.ttl <= 0) this.dead = true;
   }
 
-  draw(ctx: Ctx) {
+  // font: skin.font.powerUp ya resuelta por el motor
+  draw(ctx: Ctx, skin: AsteroidsSkin, font: string) {
     if (this.ttl < 2 && Math.floor(this.ttl * 8) % 2 === 0) return;
     const pulse = 0.85 + Math.sin(performance.now() / 150) * 0.15;
+    setGlow(ctx, skin.accent);
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(Math.PI / 4);
-    ctx.strokeStyle = "#0ff";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = skin.accent.color;
+    ctx.lineWidth = skin.powerUp.lineWidth;
     const r = this.radius * pulse;
     ctx.strokeRect(-r, -r, r * 2, r * 2);
     ctx.restore();
-    ctx.fillStyle = "#0ff";
-    ctx.font = "bold 12px monospace";
+    ctx.fillStyle = skin.accent.color;
+    ctx.font = font;
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    ctx.textBaseline = "middle"; // el HUD lo hereda, como en el original
     ctx.fillText("3x", this.x, this.y);
+    clearGlow(ctx);
   }
 }
 
@@ -247,7 +289,7 @@ class Ship {
     return [new Bullet(ox, oy, this.angle)];
   }
 
-  draw(ctx: Ctx) {
+  draw(ctx: Ctx, skin: AsteroidsSkin) {
     if (this.dead) return;
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
@@ -255,8 +297,6 @@ class Ship {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 1.5;
     ctx.lineJoin = "round";
 
     // Silueta clásica: triángulo con muesca trasera
@@ -266,7 +306,8 @@ class Ship {
     ctx.lineTo(-7, 0); // muesca trasera
     ctx.lineTo(-12, 9); // ala derecha
     ctx.closePath();
-    ctx.stroke();
+    setGlow(ctx, skin.ship);
+    paintShape(ctx, skin.ship);
 
     // Llama del propulsor
     if (this.thrusting && Math.random() > 0.35) {
@@ -274,10 +315,11 @@ class Ship {
       ctx.moveTo(-8, -4);
       ctx.lineTo(-8 - rand(6, 14), 0);
       ctx.lineTo(-8, 4);
-      ctx.strokeStyle = "rgba(255, 130, 0, 0.85)";
-      ctx.stroke();
+      setGlow(ctx, skin.flame);
+      paintShape(ctx, skin.flame);
     }
 
+    clearGlow(ctx);
     ctx.restore();
   }
 }
@@ -310,10 +352,17 @@ class Particle {
     if (this.ttl <= 0) this.dead = true;
   }
 
-  draw(ctx: Ctx) {
+  // Sin brillo: drawParticles lo deja a 0 antes
+  draw(ctx: Ctx, skin: AsteroidsSkin) {
+    const { shape, size, color } = skin.particle;
     const alpha = this.ttl / this.life;
-    ctx.strokeStyle = `rgba(255,255,255,${alpha.toFixed(2)})`;
-    ctx.lineWidth = 1;
+    if (shape === "square") {
+      ctx.fillStyle = color(alpha);
+      ctx.fillRect(this.x, this.y, size, size);
+      return;
+    }
+    ctx.strokeStyle = color(alpha);
+    ctx.lineWidth = size;
     ctx.beginPath();
     ctx.moveTo(this.x, this.y);
     ctx.lineTo(this.x - this.vx * 0.05, this.y - this.vy * 0.05);
@@ -325,10 +374,15 @@ class Particle {
 export function createAsteroidsEngine(
   canvas: HTMLCanvasElement,
   callbacks: Pick<GameCanvasProps, "onStats" | "onGameOver">,
+  initialSkin: SkinId,
 ): AsteroidsEngine {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas 2D no disponible");
   const ctx: Ctx = context;
+  // Skin activa de esta instancia. Solo la leen las funciones de dibujo.
+  let skin: AsteroidsSkin = ASTEROIDS_SKINS[initialSkin];
+  // Familia real de next/font: el canvas no entiende var(--pixel)
+  const pixelFamily = getComputedStyle(canvas).getPropertyValue("--pixel").trim() || FALLBACK_FAMILY;
 
   let ship = new Ship();
   let bullets: Bullet[] = [];
@@ -531,8 +585,6 @@ export function createAsteroidsEngine(
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(-Math.PI / 2);
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 1.2;
     ctx.lineJoin = "round";
     ctx.beginPath();
     ctx.moveTo(9, 0);
@@ -540,13 +592,14 @@ export function createAsteroidsEngine(
     ctx.lineTo(-3, 0);
     ctx.lineTo(-6, 5);
     ctx.closePath();
-    ctx.stroke();
+    paintShape(ctx, skin.life);
     ctx.restore();
   }
 
   function drawHUD() {
-    ctx.fillStyle = "#fff";
-    ctx.font = "15px monospace";
+    setGlow(ctx, skin.text);
+    ctx.fillStyle = skin.text.color;
+    ctx.font = fontOf(skin.font.hud, pixelFamily);
 
     ctx.textAlign = "left";
     ctx.fillText(`SCORE  ${score}`, 14, 26);
@@ -554,38 +607,90 @@ export function createAsteroidsEngine(
     ctx.textAlign = "center";
     ctx.fillText(`NIVEL ${level}`, W / 2, 26);
 
+    setGlow(ctx, skin.life);
     for (let i = 0; i < lives; i++) drawLifeIcon(W - 16 - i * 22, 18);
 
     if (ship.tripleShot > 0) {
+      setGlow(ctx, skin.accent, skin.accent.hudGlow);
       ctx.textAlign = "left";
-      ctx.fillStyle = "#0ff";
+      ctx.fillStyle = skin.accent.color;
       ctx.fillText(`3x  ${ship.tripleShot.toFixed(1)}s`, 14, 46);
     }
+    clearGlow(ctx);
   }
 
   function drawOverlay(title: string, sub: string) {
     ctx.textAlign = "center";
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 46px monospace";
+    setGlow(ctx, skin.title);
+    ctx.fillStyle = skin.title.color;
+    ctx.font = fontOf(skin.font.title, pixelFamily);
     ctx.fillText(title, W / 2, H / 2 - 18);
-    ctx.font = "18px monospace";
-    ctx.fillStyle = "rgba(255,255,255,0.65)";
+    setGlow(ctx, skin.textDim);
+    ctx.font = fontOf(skin.font.sub, pixelFamily);
+    ctx.fillStyle = skin.textDim.color;
     ctx.fillText(sub, W / 2, H / 2 + 22);
+    clearGlow(ctx);
+  }
+
+  function drawParticles() {
+    clearGlow(ctx); // las partículas nunca brillan
+    particles.forEach((p) => p.draw(ctx, skin));
+  }
+
+  // Un trazado por pintura: un beginPath, un subtrazado por asteroide y un fill o stroke
+  function drawAsteroids() {
+    const groups = new Map<string, { paint: ShapePaint; list: Asteroid[] }>();
+    for (const a of asteroids) {
+      const paint = skin.asteroid[a.size];
+      const key = `${paint.color}|${paint.fill}|${paint.lineWidth}|${paint.glow}`;
+      const group = groups.get(key);
+      if (group) group.list.push(a);
+      else groups.set(key, { paint, list: [a] });
+    }
+    ctx.save();
+    ctx.lineJoin = "round";
+    for (const { paint, list } of groups.values()) {
+      ctx.beginPath();
+      list.forEach((a) => a.draw(ctx));
+      setGlow(ctx, paint);
+      paintShape(ctx, paint);
+    }
+    clearGlow(ctx);
+    ctx.restore();
+  }
+
+  function drawBullets() {
+    if (bullets.length === 0) return;
+    ctx.beginPath();
+    bullets.forEach((b) => b.draw(ctx, skin));
+    setGlow(ctx, skin.bullet);
+    ctx.fillStyle = skin.bullet.color;
+    ctx.fill();
+    clearGlow(ctx);
   }
 
   function draw() {
-    ctx.fillStyle = "#000";
+    clearGlow(ctx);
+    ctx.fillStyle = skin.background;
     ctx.fillRect(0, 0, W, H);
 
-    particles.forEach((p) => p.draw(ctx));
-    asteroids.forEach((a) => a.draw(ctx));
-    powerUps.forEach((p) => p.draw(ctx));
-    bullets.forEach((b) => b.draw(ctx));
-    ship.draw(ctx);
+    drawParticles();
+    drawAsteroids();
+    const powerUpFont = fontOf(skin.font.powerUp, pixelFamily);
+    powerUps.forEach((p) => p.draw(ctx, skin, powerUpFont));
+    drawBullets();
+    ship.draw(ctx, skin);
 
     drawHUD();
 
-    if (state === "gameover") drawOverlay("GAME OVER", `PUNTAJE: ${score}`);
+    if (state === "gameover") {
+      // Velo: el texto final no cae sobre trazos claros
+      if (skin.veil) {
+        ctx.fillStyle = skin.veil;
+        ctx.fillRect(0, 0, W, H);
+      }
+      drawOverlay("GAME OVER", `PUNTAJE: ${score}`);
+    }
   }
 
   // ── Bucle ───────────────────────────────────────────────────────────────────
@@ -655,6 +760,12 @@ export function createAsteroidsEngine(
       paused = false;
       unlisten();
       runLoop();
+    },
+
+    // No toca la partida, las teclas ni el bucle
+    setSkin(next) {
+      skin = ASTEROIDS_SKINS[next];
+      if (rafId === null) draw(); // pausa, antes de empezar o tras terminar
     },
 
     destroy() {

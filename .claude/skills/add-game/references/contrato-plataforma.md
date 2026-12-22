@@ -1,4 +1,4 @@
-# Contrato juego ↔ plataforma (estado tras SPEC 05 y SPEC 06)
+# Contrato juego ↔ plataforma (estado tras SPEC 05, SPEC 06 y SPEC 10)
 
 Resumen de lo que un juego real hereda sin decidir nada. Si el código actual difiere, manda el código y hay que avisar al usuario.
 
@@ -14,6 +14,7 @@ Resumen de lo que un juego real hereda sin decidir nada. Si el código actual di
 8. Catálogo, ficha y leaderboard
 9. Base de datos
 10. Trampas conocidas
+11. Skins
 
 ## 1. Piezas y archivos
 
@@ -21,11 +22,14 @@ Resumen de lo que un juego real hereda sin decidir nada. Si el código actual di
 | --- | --- | --- |
 | Metadatos de UI | `app/data/games.ts` (`GAMES`) | Añade o renombra su entrada. Campo opcional `controls` (si falta: `"TECLADO / TÁCTIL"`). |
 | Tipos | `app/games/types.ts` | Los usa. Solo cambian si el spec amplía el contrato. |
+| Skins comunes | `app/games/skins.ts` | Usa `SkinId` (`clasico` \| `retro` \| `neon`) y `SkinSwatch`. No cambia. |
+| Paletas del juego | `app/games/<id>/skins.ts` | Nuevo. `<X>Skin` y `<X>_SKINS: Record<SkinId, <X>Skin>`. |
 | Motor | `app/games/<id>/engine.ts` | Nuevo. TypeScript sin React. |
 | Canvas | `app/games/<id>/<Nombre>Canvas.tsx` | Nuevo, `"use client"`. Copia el patrón de `AsteroidsCanvas.tsx`. |
-| Registro | `app/games/registry.ts` | Añade `<id>: { Canvas, controls }`. |
+| Registro | `app/games/registry.ts` | Añade `<id>: { Canvas, controls, skins }`, con `skins` derivado de `<X>_SKINS`. |
 | Teclado | `app/games/keyboard.ts` | Usa `SCROLL_KEYS` e `isForeignKey`. |
-| Reproductor | `app/components/GamePlayer.tsx` | No cambia salvo ampliación del contrato. |
+| Reproductor | `app/components/GamePlayer.tsx`, `SkinPicker.tsx` | No cambian salvo ampliación del contrato. El selector aparece solo con `skins` en el registro. |
+| Skin elegida | `app/lib/skin-store.ts` (`av_skins`) | No cambia. `useGameSkin(gameId)` lo usa `GamePlayer`. |
 | Visibilidad | tabla `games` | Fila nueva vía migración. |
 | Puntuaciones | tabla `scores`, vista `leaderboard`, `app/lib/leaderboard.ts` | No cambian. Funcionan solos al estar en `GAME_REGISTRY` y en `games`. |
 | Assets | `public/games/<id>/` (no existe aún) | Solo si el juego tiene sprites o sonido. |
@@ -39,6 +43,7 @@ export interface GameCanvasProps {
   phase: GamePhase;
   onStats: (stats: GameStats) => void; // solo cuando cambia algún valor
   onGameOver: () => void;              // una vez por partida, al perder
+  skin: SkinId;                        // skin activa (SPEC 10); obligatoria
 }
 ```
 
@@ -52,10 +57,11 @@ export interface XEngine {
   pause(): void;   // detiene el bucle y suelta todas las teclas
   resume(): void;  // reanuda sin contar el tiempo en pausa
   end(): void;     // fuerza GAME OVER en el canvas (botón FIN); NO llama a onGameOver
+  setSkin(skin: SkinId): void; // cambia la skin; si el bucle está parado, redibuja ya
   destroy(): void; // cancela requestAnimationFrame y quita listeners
 }
 export const CANVAS_WIDTH = 800; export const CANVAS_HEIGHT = 600;
-export function createXEngine(canvas, callbacks: Pick<GameCanvasProps, "onStats" | "onGameOver">): XEngine;
+export function createXEngine(canvas, callbacks: Pick<GameCanvasProps, "onStats" | "onGameOver">, initialSkin: SkinId): XEngine;
 ```
 
 Reglas de implementación que ASTEROIDS ya resolvió:
@@ -75,6 +81,7 @@ Reglas de implementación que ASTEROIDS ya resolvió:
 
 - `useLayoutEffect([])` crea el motor y lo destruye en la limpieza. De layout porque: el motor existe antes del efecto de `phase`, y al ocultar la ruta se destruye a la vez que `GamePlayer` reinicia su estado.
 - Callbacks envueltos con `useEffectEvent` para que el motor siempre llame a los actuales.
+- Skin: el `useLayoutEffect([])` lee la skin actual con un `useEffectEvent` y la pasa como `initialSkin` (`skin` no entra en sus dependencias). Un `useEffect([skin])` llama a `engineRef.current?.setSkin(skin)`. Cambiar de skin nunca recrea el motor.
 - `useEffect([phase])` traduce la fase con `prevPhaseRef`: `playing` desde `paused` → `resume()`, si no → `start()`; `paused` → `pause()`; `over` → `end()`. Tras `start`/`resume`, `canvas.focus({ preventScroll: true })` para que Espacio no active el último botón pulsado.
 - `<canvas width={CANVAS_WIDTH} height={CANVAS_HEIGHT} tabIndex={-1} aria-label=... className="absolute inset-0 block size-full outline-none">`, con `invisible` en `ready` (puede contener el último frame de una partida abandonada).
 
@@ -84,6 +91,8 @@ Reglas de implementación que ASTEROIDS ya resolvió:
 export interface GameDefinition {
   Canvas: ComponentType<GameCanvasProps>;
   controls: { keys: string; action: string }[]; // pantalla previa; keys separadas por espacio → un <kbd> cada una
+  initialStats?: GameStats;                     // si falta, { score: 0, lives: 3, level: 1 }
+  skins?: Record<SkinId, SkinSwatch>;           // muestras del selector; sin ellas no hay selector
 }
 export const GAME_REGISTRY: Partial<Record<string, GameDefinition>>;
 ```
@@ -144,3 +153,25 @@ insert into public.games (id, title) values ('<id>', '<TÍTULO>');
 | Reinicio desde el juego | Se pierde la marca al seguir pulsando | Solo el modal reinicia |
 | Score no entero o enorme | `insertScore` falla por `CHECK` | Puntos enteros; tope en el spec |
 | HUD dibujado pegado al borde | Las esquinas redondeadas del CRT lo recortan | Comprobar a 1280 y 375 px |
+| Colores sueltos en el motor | Una skin no cambia todo, o un juego nace sin skins | Todo color, grosor y fuente sale de `<X>_SKINS` |
+| `shadowBlur` sin resetear | El brillo de un elemento se filtra a los siguientes | Cada grupo fija su `shadowBlur` y lo deja a 0 |
+
+## 11. Skins (SPEC 10)
+
+Todo juego real nace con tres skins: `clasico` (por defecto), `retro` y `neon`, legibles en el tema oscuro y elegibles en `/juegos/<id>/jugar`.
+
+- Tipos comunes en `app/games/skins.ts`: `SkinId`, `SKIN_IDS` (orden del selector), `SKIN_LABELS`, `DEFAULT_SKIN = "clasico"`, `isSkinId`, `SkinSwatch { bg, colors: [c1, c2, c3] }`.
+- Paletas en `app/games/<id>/skins.ts`: un tipo `<X>Skin` con todo lo que dibuja el motor (fondo, textos, cada elemento, grosores, brillos, fuentes, velo opcional) y `<X>_SKINS: Record<SkinId, <X>Skin>`. Si falta una skin, no compila. Modelo: `app/games/asteroids/skins.ts`.
+- `clasico` es el aspecto original del juego, sin cambios.
+- Registro: `skins` se deriva de `<X>_SKINS` (`bg` = fondo, `colors` = tres colores representativos). No se copian hex.
+- Persistencia: `localStorage["av_skins"] = { [gameId]: SkinId }`, con `useGameSkin(gameId)` de `app/lib/skin-store.ts`. Servidor e hidratación valen `clasico`; JSON inválido o valor desconocido también. Si `setItem` falla, la elección sigue en memoria.
+- Selector (`SkinPicker`, en `GamePlayer`): fila propia entre el HUD y el CRT, radios nativos en un `<fieldset>` con leyenda `SKIN`. Activo en todas las fases; si cambia en `playing`, `GamePlayer` quita el foco del selector para que las teclas vuelvan al juego (sin pausar). P pausa y reanuda también con el foco en un radio.
+
+Reglas de dibujo:
+
+- El motor no contiene literales de color (hex, `rgb`, `rgba`, nombres), `lineWidth` numérico ni `font`: todo sale de la skin activa. Una familia especial (`PIXEL_FAMILY`) se resuelve una vez con `getComputedStyle(canvas)` sobre `--pixel`.
+- La skin vive en la instancia y solo la leen las funciones de dibujo: reglas, colisiones, puntos, radios y velocidades no la reciben. El ranking es común a todas.
+- `setSkin` no toca la partida, las teclas ni el bucle, y debe funcionar con el bucle en marcha: el siguiente frame usa la skin nueva. Con el bucle parado (pausa, antes de empezar o tras terminar) llama a `draw()` en el acto.
+- Brillo agrupado: cada grupo de dibujo fija `shadowColor`/`shadowBlur` de forma explícita y deja `shadowBlur` a 0 al terminar. Los elementos numerosos del mismo color van en un solo trazado (un `beginPath`, un subtrazado por elemento, un `fill` o `stroke`). Las partículas no brillan.
+- Si el texto final puede caer sobre trazos claros, la skin define un velo a pantalla completa que se pinta justo antes del overlay de GAME OVER.
+- Contraste WCAG 2 sobre el fondo de la skin: texto ≥ 4,5:1 y elementos de juego ≥ 3:1, en el centro y en la esquina oscurecida por la viñeta del CRT. El brillo no cuenta como contraste.

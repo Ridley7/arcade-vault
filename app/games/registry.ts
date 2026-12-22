@@ -1,15 +1,22 @@
 import type { ComponentType } from "react";
 import { ArkanoidCanvas } from "./arkanoid/ArkanoidCanvas";
 import { AsteroidsCanvas } from "./asteroids/AsteroidsCanvas";
+import { ASTEROIDS_SKINS } from "./asteroids/skins";
 import { CaidaCanvas } from "./caida/CaidaCanvas";
 import { SnakeCanvas } from "./snake/SnakeCanvas";
+import { SKIN_IDS, type SkinId, type SkinSwatch } from "./skins";
 import type { GameCanvasProps, GameStats } from "./types";
 
 export interface GameDefinition {
   Canvas: ComponentType<GameCanvasProps>;
   controls: { keys: string; action: string }[]; // textos de la pantalla previa
   initialStats?: GameStats; // si falta, { score: 0, lives: 3, level: 1 }
+  skins?: Record<SkinId, SkinSwatch>; // muestras del selector; sin ellas no hay selector
 }
+
+// Muestras del selector derivadas de las paletas: sin hex repetidos
+const swatches = <T,>(skins: Record<SkinId, T>, pick: (skin: T) => SkinSwatch) =>
+  Object.fromEntries(SKIN_IDS.map((id) => [id, pick(skins[id])])) as Record<SkinId, SkinSwatch>;
 
 // Juegos reales por id de app/data/games.ts. Los que no están aquí son simulados.
 export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
@@ -21,6 +28,10 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       { keys: "ESPACIO", action: "DISPARAR" },
       { keys: "P", action: "PAUSAR" },
     ],
+    skins: swatches(ASTEROIDS_SKINS, (s) => ({
+      bg: s.background,
+      colors: [s.ship.color, s.asteroid[3].color, s.accent.color],
+    })),
   },
   caida: {
     Canvas: CaidaCanvas,
