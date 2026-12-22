@@ -1,6 +1,6 @@
 # SPEC 12 — Skins de CAÍDA
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 07, SPEC 10
 > **Fecha:** 2026-12-22
 > **Objetivo:** Dar a CAÍDA sus skins `clasico`, `retro` y `neon` sobre el sistema de skins de SPEC 10, sin cambiar sus reglas.

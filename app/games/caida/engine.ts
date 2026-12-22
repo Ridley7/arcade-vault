@@ -1,6 +1,8 @@
 // Port de references/started-games/03-tetris/game.js
 import { isForeignKey, SCROLL_KEYS } from "../keyboard";
+import type { SkinId } from "../skins";
 import type { GameCanvasProps, GameStats } from "../types";
+import { CAIDA_SKINS, FALLBACK_FAMILY } from "./skins";
 
 export interface CaidaEngine {
   start(): void; // arranca el bucle de una partida nueva
@@ -8,6 +10,7 @@ export interface CaidaEngine {
   resume(): void; // reanuda sin contar el tiempo en pausa; conserva dropAccum
   end(): void; // fuerza el fin de partida (botón FIN)
   destroy(): void; // cancela requestAnimationFrame y quita los listeners
+  setSkin(skin: SkinId): void; // cambia la paleta; con el bucle parado redibuja en el acto
 }
 
 // ── Constantes ────────────────────────────────────────────────────────────────
@@ -240,22 +243,8 @@ const KEY_ACTIONS: Record<string, { action: Action; repeat: boolean }> = {
   Space: { action: "drop", repeat: false },
 };
 
-// ── Estética ──────────────────────────────────────────────────────────────────
-// Tokens de app/globals.css
-const BG = "#0a0a0f";
-const LINE = "rgba(0, 245, 255, 0.18)";
-const INK = "#e6e9ff";
-const INK_DIM = "#8a8fb5";
-const PIECE_COLORS: Record<Exclude<Cell, 0>, string> = {
-  1: "#00f5ff", // I --cyan
-  2: "#f5ff00", // O --yellow
-  3: "#ff006e", // T --magenta
-  4: "#00ff88", // S --green
-  5: "#d97a3a", // Z --bronze
-  6: "#c7d0e0", // J --silver
-  7: "#ffcf3a", // L --gold
-};
-
+// ── Maquetación ───────────────────────────────────────────────────────────────
+// Colores, grosores y tamaños de fuente: en la skin (./skins.ts)
 const BLOCK = 27;
 const BOARD_X = 265;
 const BOARD_Y = 30;
@@ -267,10 +256,6 @@ const RIGHT_PANEL_X = BOARD_X + BOARD_W + PANEL_GAP; // borde izquierdo del pane
 const PANEL_Y = BOARD_Y + 30;
 const NEXT_BOX = 4 * BLOCK;
 
-const GLOW = 12;
-const LABEL_SIZE = 10;
-const VALUE_SIZE = 18;
-
 // Mismo formato que el HUD de la plataforma
 const formatScore = (n: number) => n.toLocaleString("es-ES");
 const formatLevel = (n: number) => String(n).padStart(2, "0");
@@ -281,6 +266,7 @@ const MAX_DT = 50; // ms: tope por frame tras un parón (pestaña en segundo pla
 export function createCaidaEngine(
   canvas: HTMLCanvasElement,
   callbacks: Pick<GameCanvasProps, "onStats" | "onGameOver">,
+  initialSkin: SkinId,
 ): CaidaEngine {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas 2D no disponible");
@@ -293,6 +279,7 @@ export function createCaidaEngine(
   let rafId: number | null = null;
   let lastTime: number | null = null;
   let lastStats: GameStats | null = null;
+  let skin = CAIDA_SKINS[initialSkin];
 
   // ── Input ───────────────────────────────────────────────────────────────────
   // Las pulsaciones se encolan y se aplican al principio del siguiente frame
@@ -331,7 +318,7 @@ export function createCaidaEngine(
 
   // ── Dibujo ──────────────────────────────────────────────────────────────────
   // Familia real de next/font: el canvas no entiende var(--pixel)
-  const pixelFamily = getComputedStyle(canvas).getPropertyValue("--pixel").trim() || "monospace";
+  const pixelFamily = getComputedStyle(canvas).getPropertyValue("--pixel").trim() || FALLBACK_FAMILY;
   const font = (size: number) => `${size}px ${pixelFamily}`;
 
   type CellPx = { x: number; y: number; color: Exclude<Cell, 0> };
@@ -347,8 +334,8 @@ export function createCaidaEngine(
     return cells;
   }
 
-  // Tubo de neón: relleno con brillo en su color y núcleo oscuro. Se agrupa por
-  // color para fijar shadowBlur una vez por color y rellenar un solo trazado.
+  // Bloques con brillo en su color y, si la skin la tiene, una marca interior. Se
+  // agrupa por color para fijar shadowBlur una vez por color y pintar un solo trazado.
   function drawBlocks(cells: CellPx[]) {
     const byColor = new Map<Exclude<Cell, 0>, CellPx[]>();
     for (const cell of cells) {
@@ -357,28 +344,40 @@ export function createCaidaEngine(
       else byColor.set(cell.color, [cell]);
     }
 
+    const { block, mark } = skin;
+    const i = block.inset;
     ctx.save();
     for (const [color, group] of byColor) {
-      ctx.shadowColor = PIECE_COLORS[color];
-      ctx.shadowBlur = GLOW;
-      ctx.fillStyle = PIECE_COLORS[color];
+      const paint = skin.pieces[color];
+      ctx.shadowColor = paint;
+      ctx.shadowBlur = block.glow;
       ctx.beginPath();
-      for (const { x, y } of group) ctx.rect(x + 2, y + 2, BLOCK - 4, BLOCK - 4);
-      ctx.fill();
+      for (const { x, y } of group) ctx.rect(x + i, y + i, BLOCK - 2 * i, BLOCK - 2 * i);
+      if (block.mode === "fill") {
+        ctx.fillStyle = paint;
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = paint;
+        ctx.lineWidth = block.lineWidth;
+        ctx.stroke();
+      }
     }
     ctx.shadowBlur = 0;
-    ctx.fillStyle = "rgba(10, 10, 15, 0.4)";
-    ctx.beginPath();
-    for (const { x, y } of cells) ctx.rect(x + 8, y + 8, BLOCK - 16, BLOCK - 16);
-    ctx.fill();
+    if (mark) {
+      ctx.fillStyle = mark.color;
+      ctx.beginPath();
+      for (const { x, y } of cells) ctx.rect(x + mark.x, y + mark.y, mark.size, mark.size);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
   function drawWell() {
+    const { grid, border } = skin;
     ctx.save();
-    ctx.strokeStyle = LINE;
-    ctx.lineWidth = 1;
-    ctx.globalAlpha = 0.45; // cuadrícula tenue
+    ctx.strokeStyle = grid.color;
+    ctx.lineWidth = grid.lineWidth;
+    ctx.globalAlpha = grid.alpha;
     ctx.beginPath();
     for (let c = 1; c < COLS; c++) {
       const x = BOARD_X + c * BLOCK + 0.5;
@@ -392,8 +391,12 @@ export function createCaidaEngine(
     }
     ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = border.color;
+    ctx.lineWidth = border.lineWidth;
+    ctx.shadowColor = border.color;
+    ctx.shadowBlur = border.glow;
     ctx.strokeRect(BOARD_X - 1, BOARD_Y - 1, BOARD_W + 2, BOARD_H + 2);
+    ctx.shadowBlur = 0;
     ctx.restore();
   }
 
@@ -401,21 +404,28 @@ export function createCaidaEngine(
     const gy = rules.ghostY();
     if (gy === s.current.y) return;
     const cells = pieceCells(s.current.shape, BOARD_X + s.current.x * BLOCK, BOARD_Y + gy * BLOCK);
+    const { ghost } = skin;
+    const i = ghost.inset;
     ctx.save();
-    ctx.strokeStyle = PIECE_COLORS[s.current.type as Exclude<Cell, 0>];
-    ctx.globalAlpha = 0.6;
-    ctx.lineWidth = 1.5;
-    for (const { x, y } of cells) ctx.strokeRect(x + 2.75, y + 2.75, BLOCK - 5.5, BLOCK - 5.5);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = skin.pieces[s.current.type as Exclude<Cell, 0>];
+    ctx.globalAlpha = ghost.alpha;
+    ctx.lineWidth = ghost.lineWidth;
+    for (const { x, y } of cells) ctx.strokeRect(x + i, y + i, BLOCK - 2 * i, BLOCK - 2 * i);
     ctx.restore();
   }
 
   function drawStat(label: string, value: string, y: number) {
-    ctx.fillStyle = INK_DIM;
-    ctx.font = font(LABEL_SIZE);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = skin.textDim;
+    ctx.font = font(skin.font.label);
     ctx.fillText(label, LEFT_PANEL_X, y);
-    ctx.fillStyle = INK;
-    ctx.font = font(VALUE_SIZE);
+    ctx.fillStyle = skin.text.color;
+    ctx.shadowColor = skin.text.color;
+    ctx.shadowBlur = skin.text.glow;
+    ctx.font = font(skin.font.value);
     ctx.fillText(value, LEFT_PANEL_X, y + 20);
+    ctx.shadowBlur = 0;
   }
 
   function drawPanels() {
@@ -429,14 +439,19 @@ export function createCaidaEngine(
 
     // Derecho: pieza siguiente centrada en un recuadro de 4×4 casillas
     ctx.textAlign = "left";
-    ctx.fillStyle = INK_DIM;
-    ctx.font = font(LABEL_SIZE);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = skin.textDim;
+    ctx.font = font(skin.font.label);
     ctx.fillText("SIGUIENTE", RIGHT_PANEL_X, PANEL_Y);
 
     const boxY = PANEL_Y + 22;
-    ctx.strokeStyle = LINE;
-    ctx.lineWidth = 2;
+    const { nextBox } = skin;
+    ctx.strokeStyle = nextBox.color;
+    ctx.lineWidth = nextBox.lineWidth;
+    ctx.shadowColor = nextBox.color;
+    ctx.shadowBlur = nextBox.glow;
     ctx.strokeRect(RIGHT_PANEL_X, boxY, NEXT_BOX, NEXT_BOX);
+    ctx.shadowBlur = 0;
 
     // Centra por las casillas ocupadas, no por la matriz (la I deja filas vacías)
     const { shape } = s.next;
@@ -458,25 +473,31 @@ export function createCaidaEngine(
   }
 
   function drawGameOver() {
-    ctx.fillStyle = "rgba(10, 10, 15, 0.78)";
+    const { title } = skin;
+    ctx.fillStyle = skin.veil;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = INK;
-    ctx.shadowColor = PIECE_COLORS[3];
-    ctx.shadowBlur = 18;
-    ctx.font = font(32);
+    ctx.fillStyle = title.color;
+    ctx.shadowColor = title.glowColor;
+    ctx.shadowBlur = title.glow;
+    ctx.font = font(skin.font.title);
     ctx.fillText("GAME OVER", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 22);
     ctx.shadowBlur = 0;
-    ctx.font = font(14);
+    ctx.fillStyle = skin.sub;
+    ctx.font = font(skin.font.sub);
     ctx.fillText(`PUNTAJE: ${formatScore(s.score)}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 26);
     ctx.restore();
   }
 
   function draw() {
-    ctx.fillStyle = BG;
+    ctx.fillStyle = skin.background;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    if (skin.wellFill) {
+      ctx.fillStyle = skin.wellFill;
+      ctx.fillRect(BOARD_X, BOARD_Y, BOARD_W, BOARD_H);
+    }
 
     drawWell();
 
@@ -500,7 +521,7 @@ export function createCaidaEngine(
 
   // Si la fuente pixel aún no estaba lista, se redibuja al cargar
   let destroyed = false;
-  document.fonts.load(font(LABEL_SIZE)).then(
+  document.fonts.load(font(skin.font.label)).then(
     () => {
       if (!destroyed && started) draw();
     },
@@ -578,6 +599,13 @@ export function createCaidaEngine(
       paused = false;
       unlisten();
       runLoop(); // un frame para dibujar el overlay final
+    },
+
+    // Solo dibujo: no toca reglas, cola de teclas, dropAccum ni bucle. Con el
+    // bucle activo (rafId !== null), el siguiente frame ya usa la skin nueva.
+    setSkin(next) {
+      skin = CAIDA_SKINS[next];
+      if (rafId === null && !destroyed) draw();
     },
 
     destroy() {
