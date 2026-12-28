@@ -1,6 +1,6 @@
 # SPEC 14 — Controles táctiles
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 05, SPEC 07, SPEC 08, SPEC 09
 > **Fecha:** 2026-12-22
 > **Objetivo:** Poder jugar ASTEROIDS, CAÍDA, ARKANOID y SNAKE en un móvil táctil con un mando virtual junto al canvas, sin cambiar los motores.
