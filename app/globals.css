@@ -696,6 +696,135 @@ a { color: inherit; text-decoration: none; }
   background: var(--green); box-shadow: 0 0 6px var(--green);
 }
 
+/* ===== reproductor táctil (SPEC 14) =====
+   .is-touch solo existe con (pointer: coarse) y un juego que declara touch.
+   Sin navbar ni HUD: CRT, pads fuera del canvas y barra bajo cada pad. */
+.av-touch-player .av-nav { display: none; } /* clase en <html> que pone GamePlayer */
+.av-player.is-touch { max-width: none; margin: 0 auto; padding: 20px 8px 16px; } /* 20 px: el aro del CRT (7 px de box-shadow) deja ~13 px visibles arriba */
+.av-player.is-touch .crt { padding: 8px; border-radius: 14px; }
+.av-player.is-touch .crt-screen { border-radius: 8px / 16px; }
+.av-player.is-touch .crt-bottom { display: none; }
+
+/* Vertical: CRT arriba; cruceta | rombo; barra izquierda | barra derecha */
+.touch-stage {
+  /* celda de la rejilla 3×3 de cada pad; nunca baja de 44 px de toque */
+  --cell: clamp(48px, 15vw, 72px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas: "crt crt" "dpad actions" "barl barr";
+  gap: 14px 8px;
+  align-items: center;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+}
+.touch-stage > .crt { grid-area: crt; }
+
+.touch-dpad, .touch-actions {
+  display: grid;
+  grid-template: repeat(3, var(--cell)) / repeat(3, var(--cell));
+}
+.touch-dpad { grid-area: dpad; justify-self: start; }
+.touch-actions { grid-area: actions; justify-self: end; }
+/* fuera de playing: atenuado e inerte */
+.touch-dpad[data-inactive], .touch-actions[data-inactive] { opacity: 0.35; pointer-events: none; }
+
+.touch-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.touch-bar-l { grid-area: barl; justify-self: start; }
+.touch-bar-r { grid-area: barr; justify-self: end; justify-content: flex-end; position: relative; }
+.touch-bar .btn { padding: 10px 12px; font-size: 9px; }
+
+/* Horizontal: cruceta | CRT | rombo, cada barra bajo su pad. El alto manda:
+   CRT = pantalla 4:3 + 2 × 8 px de marco ≤ alto visible − padding del reproductor (20 + 16 px) */
+@media (orientation: landscape) {
+  .touch-stage {
+    --cell: clamp(44px, min(14svh, 6vw), 64px);
+    height: calc(100svh - 36px);
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-rows: 1fr auto;
+    grid-template-areas: "dpad crt actions" "barl crt barr";
+    gap: 10px 12px;
+  }
+  .touch-stage > .crt { width: min(calc((100svh - 36px - 16px) * 4 / 3 + 16px), 62vw); align-self: center; }
+  .touch-dpad, .touch-actions { justify-self: center; align-self: end; }
+  .touch-bar-l, .touch-bar-r { justify-self: center; justify-content: center; align-self: start; }
+}
+
+.touch-btn {
+  --c: var(--cyan);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  display: grid; place-items: center;
+  padding: 0;
+  font-family: var(--pixel);
+  color: var(--c);
+  border: 2px solid var(--c);
+  background: color-mix(in srgb, var(--c) 12%, rgba(5, 5, 7, 0.6));
+  opacity: 0.6;
+  transition: opacity 60ms linear, box-shadow 60ms linear, transform 60ms linear;
+}
+.touch-btn[data-pressed] {
+  opacity: 1;
+  background: color-mix(in srgb, var(--c) 30%, rgba(5, 5, 7, 0.6));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 70%, transparent), inset 0 0 10px color-mix(in srgb, var(--c) 45%, transparent);
+  transform: translateY(1px);
+}
+.touch-btn[data-slot="top"] { grid-area: 1 / 2; }
+.touch-btn[data-slot="left"] { grid-area: 2 / 1; }
+.touch-btn[data-slot="right"] { grid-area: 2 / 3; }
+.touch-btn[data-slot="bottom"] { grid-area: 3 / 2; }
+
+/* Cruceta: una cruz de un solo color; los brazos se abren hacia fuera */
+.touch-tri {
+  width: calc(var(--cell) * 0.32); height: calc(var(--cell) * 0.32);
+  background: currentColor;
+}
+.touch-arrow[data-slot="top"] .touch-tri { clip-path: polygon(50% 12%, 100% 88%, 0 88%); }
+.touch-arrow[data-slot="bottom"] .touch-tri { clip-path: polygon(0 12%, 100% 12%, 50% 88%); }
+.touch-arrow[data-slot="left"] .touch-tri { clip-path: polygon(12% 50%, 88% 0, 88% 100%); }
+.touch-arrow[data-slot="right"] .touch-tri { clip-path: polygon(12% 0, 88% 50%, 12% 100%); }
+.touch-arrow[data-slot="top"] { border-bottom: 0; border-radius: 8px 8px 0 0; }
+.touch-arrow[data-slot="bottom"] { border-top: 0; border-radius: 0 0 8px 8px; }
+.touch-arrow[data-slot="left"] { border-right: 0; border-radius: 8px 0 0 8px; }
+.touch-arrow[data-slot="right"] { border-left: 0; border-radius: 0 8px 8px 0; }
+.touch-hub {
+  grid-area: 2 / 2;
+  border: 2px solid var(--cyan);
+  background:
+    radial-gradient(circle, var(--cyan) 0 3px, transparent 4px),
+    color-mix(in srgb, var(--cyan) 12%, rgba(5, 5, 7, 0.6));
+  opacity: 0.6;
+}
+
+/* Botones de acción: pulsadores redondos de recreativa, un color por posición */
+.touch-action {
+  width: calc(var(--cell) * 1.1); height: calc(var(--cell) * 1.1);
+  justify-self: center; align-self: center;
+  border-radius: 50%;
+  font-size: max(6px, calc(var(--cell) * 0.13));
+  letter-spacing: 0.04em;
+  box-shadow: inset 0 -4px 0 color-mix(in srgb, var(--c) 30%, transparent);
+}
+.touch-action[data-slot="top"] { --c: var(--green); }
+.touch-action[data-slot="left"] { --c: var(--cyan); }
+.touch-action[data-slot="right"] { --c: var(--magenta); }
+.touch-action[data-slot="bottom"] { --c: var(--yellow); }
+.touch-action[data-pressed] { transform: translateY(2px); }
+
+/* Menú de skin: sale hacia arriba desde el botón SKIN, alineado a la derecha */
+.touch-skin-menu {
+  position: absolute; right: 0; bottom: calc(100% + 8px);
+  z-index: 20;
+  width: max-content; max-width: calc(100vw - 16px);
+  padding: 12px 12px 0;
+  background: var(--bg-2);
+  border: 1px solid var(--cyan);
+  box-shadow: 0 0 18px rgba(0, 245, 255, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .touch-btn { transition: none; }
+}
+
 /* fake in-screen game */
 .game-arena {
   position: absolute; inset: 0;

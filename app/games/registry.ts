@@ -8,6 +8,7 @@ import { CAIDA_SKINS } from "./caida/skins";
 import { SnakeCanvas } from "./snake/SnakeCanvas";
 import { SNAKE_SKINS } from "./snake/skins";
 import { SKIN_IDS, type SkinId, type SkinSwatch } from "./skins";
+import type { TouchControls } from "./touch";
 import type { GameCanvasProps, GameStats } from "./types";
 
 export interface GameDefinition {
@@ -15,6 +16,7 @@ export interface GameDefinition {
   controls: { keys: string; action: string }[]; // textos de la pantalla previa
   initialStats?: GameStats; // si falta, { score: 0, lives: 3, level: 1 }
   skins?: Record<SkinId, SkinSwatch>; // muestras del selector; sin ellas no hay selector
+  touch?: TouchControls; // mando táctil con (pointer: coarse); sin él no hay mando
 }
 
 // Muestras del selector derivadas de las paletas: sin hex repetidos
@@ -35,6 +37,16 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       bg: s.background,
       colors: [s.ship.color, s.asteroid[3].color, s.accent.color],
     })),
+    touch: {
+      dpad: ["ArrowLeft", "ArrowRight", "ArrowUp"],
+      buttons: [{ slot: "right", label: "FUEGO", code: "Space" }],
+      controls: [
+        { keys: "◀ ▶", action: "GIRAR" },
+        { keys: "▲", action: "ACELERAR" },
+        { keys: "FUEGO", action: "DISPARAR" },
+        { keys: "PAUSA", action: "PAUSAR" },
+      ],
+    },
   },
   caida: {
     Canvas: CaidaCanvas,
@@ -51,6 +63,20 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       bg: s.background,
       colors: [s.pieces[3], s.pieces[6], s.pieces[7]],
     })),
+    touch: {
+      dpad: ["ArrowLeft", "ArrowRight", "ArrowDown"],
+      buttons: [
+        { slot: "right", label: "ROTAR", code: "ArrowUp" },
+        { slot: "bottom", label: "SOLTAR", code: "Space" },
+      ],
+      controls: [
+        { keys: "◀ ▶", action: "MOVER" },
+        { keys: "▼", action: "BAJAR" },
+        { keys: "ROTAR", action: "ROTAR" },
+        { keys: "SOLTAR", action: "SOLTAR" },
+        { keys: "PAUSA", action: "PAUSAR" },
+      ],
+    },
   },
   arkanoid: {
     Canvas: ArkanoidCanvas,
@@ -64,6 +90,19 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       bg: s.background,
       colors: [s.blocks.colors.red, s.blocks.colors.yellow, s.paddle.color],
     })),
+    touch: {
+      dpad: ["ArrowLeft", "ArrowRight"],
+      buttons: [
+        { slot: "right", label: "LANZAR", code: "Space" },
+        { slot: "top", label: "SONIDO", code: "KeyM" },
+      ],
+      controls: [
+        { keys: "◀ ▶", action: "MOVER" },
+        { keys: "LANZAR", action: "LANZAR" },
+        { keys: "SONIDO", action: "SONIDO" },
+        { keys: "PAUSA", action: "PAUSAR" },
+      ],
+    },
   },
   snake: {
     Canvas: SnakeCanvas,
@@ -73,10 +112,13 @@ export const GAME_REGISTRY: Partial<Record<string, GameDefinition>> = {
       { keys: "P", action: "PAUSAR" },
     ],
     initialStats: { score: 0, lives: 1, level: 1 },
-    // En clasico cuerpo y cabeza salen del mismo verde: es fiel al juego
-    skins: swatches(SNAKE_SKINS, (s) => ({
-      bg: s.background,
-      colors: [s.body.color, s.head.color, s.fruit.color],
-    })),
+    touch: {
+      dpad: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
+      buttons: [],
+      controls: [
+        { keys: "◀ ▶ ▲ ▼", action: "MOVER" },
+        { keys: "PAUSA", action: "PAUSAR" },
+      ],
+    },
   },
 };

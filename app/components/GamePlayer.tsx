@@ -9,8 +9,10 @@ import type { GamePhase, GameStats } from "@/app/games/types";
 import { filterName, insertScore, sanitizeName } from "@/app/lib/leaderboard";
 import { useGameSkin } from "@/app/lib/skin-store";
 import { createClient } from "@/app/lib/supabase/client";
+import { useCoarsePointer } from "@/app/lib/use-coarse-pointer";
 import { useAuth } from "./AuthProvider";
 import { SkinPicker } from "./SkinPicker";
+import { TouchPad } from "./TouchPad";
 
 type SavedScore = { game: string; score: number; name: string; at: number };
 // idle → saving → saved | error (error permite reintentar)
@@ -36,6 +38,8 @@ const togglePhase = (p: GamePhase): GamePhase => (p === "paused" ? "playing" : p
 export function GamePlayer({ game }: { game: Game }) {
   const { user } = useAuth();
   const [skin, setSkin] = useGameSkin(game.id);
+  // Móvil o tablet: mando virtual sobre el canvas (SPEC 14)
+  const coarse = useCoarsePointer();
   // undefined = juego sin implementar: se simula la partida
   const realGame = GAME_REGISTRY[game.id];
   const simulated = !realGame;
@@ -49,8 +53,14 @@ export function GamePlayer({ game }: { game: Game }) {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   // Bloquea un segundo clic antes de que React pinte el botón deshabilitado
   const savingRef = useRef(false);
+  // Menú de skin del reproductor táctil
+  const [skinMenu, setSkinMenu] = useState(false);
+  const skinMenuRef = useRef<HTMLDivElement>(null);
 
   const name = nameInput ?? (user ? user.name : "INVITADO");
+  // Pantalla previa: textos del mando si es táctil y el juego lo declara; si no, los de teclado
+  const touch = coarse ? realGame?.touch : undefined;
+  const readyControls = touch?.controls ?? realGame?.controls ?? [];
   const { score, lives, level } = stats;
 
   useEffect(() => {
@@ -105,6 +115,26 @@ export function GamePlayer({ game }: { game: Game }) {
     };
   }, [simulated, phase]);
 
+  // Reproductor táctil en pantalla: oculta la navbar (CSS de .av-touch-player).
+  // Clase en <html> y no :has(): <Activity> deja la ruta oculta en el DOM al salir,
+  // pero sí ejecuta el cleanup.
+  useEffect(() => {
+    if (!touch) return;
+    const root = document.documentElement;
+    root.classList.add("av-touch-player");
+    return () => root.classList.remove("av-touch-player");
+  }, [touch]);
+
+  // Menú de skin abierto: tocar fuera de él (o de su botón) lo cierra
+  useEffect(() => {
+    if (!skinMenu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!skinMenuRef.current?.contains(e.target as Node)) setSkinMenu(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [skinMenu]);
+
   // Salir de la ruta abandona la partida. Next la oculta con <Activity> sin
   // desmontarla, así que el estado sobreviviría: se reinicia al ocultarse.
   useLayoutEffect(() => {
@@ -113,6 +143,7 @@ export function GamePlayer({ game }: { game: Game }) {
       setStats(initialStats);
       setPhase("ready");
       setSaveState("idle");
+      setSkinMenu(false);
     };
   }, [simulated, initialStats]);
 
@@ -143,118 +174,178 @@ export function GamePlayer({ game }: { game: Game }) {
     }
   };
 
-  return (
-    <div className="av-player fade-in">
-      <div className="player-hud">
-        <div className="flex flex-wrap gap-6">
-          <div className="hud-stat">
-            <div className="l">Jugador</div>
-            <div className="v text-ink!">{name}</div>
-          </div>
-          <div className="hud-stat">
-            <div className="l">Puntuación</div>
-            <div className="v">{score.toLocaleString("es-ES")}</div>
-          </div>
-          <div className="hud-stat lives">
-            <div className="l">Vidas</div>
-            <div className="v">{"♥ ".repeat(lives).trim() || "—"}</div>
-          </div>
-          <div className="hud-stat level">
-            <div className="l">Nivel</div>
-            <div className="v">{String(level).padStart(2, "0")}</div>
-          </div>
-        </div>
-        <div className="hud-actions">
-          <button
-            className="btn yellow disabled:pointer-events-none disabled:opacity-35"
-            disabled={phase === "ready"}
-            onClick={() => setPhase(togglePhase)}
-          >
-            {phase === "paused" ? "REANUDAR" : "PAUSA"}
-          </button>
-          <button
-            className="btn magenta disabled:pointer-events-none disabled:opacity-35"
-            disabled={phase === "ready"}
-            onClick={() => setPhase("over")}
-          >
-            FIN
-          </button>
-          <Link href={`/juegos/${game.id}`} className="btn ghost">
-            SALIR
-          </Link>
-        </div>
-      </div>
+  const pauseButton = (
+    <button
+      className="btn yellow disabled:pointer-events-none disabled:opacity-35"
+      disabled={phase === "ready"}
+      onClick={() => setPhase(togglePhase)}
+    >
+      {phase === "paused" ? "REANUDAR" : "PAUSA"}
+    </button>
+  );
+  const endButton = (
+    <button
+      className="btn magenta disabled:pointer-events-none disabled:opacity-35"
+      disabled={phase === "ready"}
+      onClick={() => setPhase("over")}
+    >
+      FIN
+    </button>
+  );
+  const exitLink = (
+    <Link href={`/juegos/${game.id}`} className="btn ghost">
+      SALIR
+    </Link>
+  );
 
-      {/* Fuera del CRT: en ready, un clic dentro empieza la partida */}
-      {realGame?.skins && (
-        <SkinPicker
-          gameId={game.id}
-          swatches={realGame.skins}
-          value={skin}
-          onChange={(next) => {
-            setSkin(next);
-            // Jugando, el foco sale del selector: flechas y Espacio vuelven al juego.
-            // Mover el foco no dispara el blur de window, así que no pausa.
-            if (phase === "playing" && document.activeElement instanceof HTMLElement) document.activeElement.blur();
-          }}
-        />
-      )}
-
-      <div
-        className={phase === "ready" ? "crt cursor-pointer" : "crt"}
-        onClick={phase === "ready" ? () => setPhase("playing") : undefined}
-      >
-        <div className="crt-screen">
-          {realGame ? (
-            <realGame.Canvas phase={phase} skin={skin} onStats={setStats} onGameOver={() => setPhase("over")} />
-          ) : (
-            <div className="game-arena">
-              <div className="grid-floor" />
-              <div className="enemy e1" />
-              <div className="enemy e2" />
-              <div className="enemy e3" />
-              <div className="player-ship" />
-            </div>
-          )}
-          {realGame && phase === "ready" && (
-            <div className="crt-content flex-col gap-[clamp(16px,4vw,48px)]">
-              <dl className="mono m-0 grid grid-cols-2 items-center gap-x-[clamp(12px,2vw,24px)] gap-y-[clamp(6px,1.4vw,16px)] text-[clamp(10px,1.5vw,16px)] text-ink">
-                {realGame.controls.map(({ keys, action }) => (
-                  <Fragment key={keys}>
-                    <dt className="flex justify-end gap-1.5">
-                      {keys.split(" ").map((k) => (
-                        <kbd key={k} className="mono min-w-[2.2em] border border-ink px-[0.6em] py-[0.2em] text-center">
-                          {k}
-                        </kbd>
-                      ))}
-                    </dt>
-                    <dd className="m-0 text-left">{action}</dd>
-                  </Fragment>
-                ))}
-              </dl>
-              {/* El clic llega al .crt, que empieza la partida */}
-              <button className="pixel neon-yellow cursor-pointer text-[clamp(9px,1.6vw,18px)] motion-safe:animate-[blink_1.2s_steps(1)_infinite]">
-                PULSA ESPACIO PARA EMPEZAR
-              </button>
-            </div>
-          )}
-          {phase === "paused" && (
-            <div className="crt-content z-5 bg-black/60">
-              <div>
-                <div className="pixel neon-yellow text-[22px]">EN PAUSA</div>
-                <div className="mono mt-2.5 text-[11px] tracking-[0.16em] text-ink-dim">
-                  PULSA REANUDAR PARA CONTINUAR
-                </div>
+  const crt = (
+    <div
+      className={phase === "ready" ? "crt cursor-pointer" : "crt"}
+      onClick={phase === "ready" ? () => setPhase("playing") : undefined}
+    >
+      <div className="crt-screen">
+        {realGame ? (
+          <realGame.Canvas phase={phase} skin={skin} onStats={setStats} onGameOver={() => setPhase("over")} />
+        ) : (
+          <div className="game-arena">
+            <div className="grid-floor" />
+            <div className="enemy e1" />
+            <div className="enemy e2" />
+            <div className="enemy e3" />
+            <div className="player-ship" />
+          </div>
+        )}
+        {realGame && phase === "ready" && (
+          <div className="crt-content flex-col gap-[clamp(16px,4vw,48px)]">
+            <dl className="mono m-0 grid grid-cols-2 items-center gap-x-[clamp(12px,2vw,24px)] gap-y-[clamp(6px,1.4vw,16px)] text-[clamp(10px,1.5vw,16px)] text-ink">
+              {readyControls.map(({ keys, action }) => (
+                <Fragment key={keys}>
+                  <dt className="flex justify-end gap-1.5">
+                    {keys.split(" ").map((k) => (
+                      <kbd key={k} className="mono min-w-[2.2em] border border-ink px-[0.6em] py-[0.2em] text-center">
+                        {k}
+                      </kbd>
+                    ))}
+                  </dt>
+                  <dd className="m-0 text-left">{action}</dd>
+                </Fragment>
+              ))}
+            </dl>
+            {/* El clic llega al .crt, que empieza la partida */}
+            <button className="pixel neon-yellow cursor-pointer text-[clamp(9px,1.6vw,18px)] motion-safe:animate-[blink_1.2s_steps(1)_infinite]">
+              {touch ? "TOCA PARA EMPEZAR" : "PULSA ESPACIO PARA EMPEZAR"}
+            </button>
+          </div>
+        )}
+        {phase === "paused" && (
+          <div className="crt-content z-5 bg-black/60">
+            <div>
+              <div className="pixel neon-yellow text-[22px]">EN PAUSA</div>
+              <div className="mono mt-2.5 text-[11px] tracking-[0.16em] text-ink-dim">
+                PULSA REANUDAR PARA CONTINUAR
               </div>
             </div>
-          )}
-        </div>
-        <div className="crt-bottom">
-          <span className="led">SEÑAL OK</span>
-          <span>{game.title} · CRT-83 · 60 HZ</span>
-          <span>CARGA · 1MB</span>
-        </div>
+          </div>
+        )}
       </div>
+      <div className="crt-bottom">
+        <span className="led">SEÑAL OK</span>
+        <span>{game.title} · CRT-83 · 60 HZ</span>
+        <span>CARGA · 1MB</span>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className={touch ? "av-player is-touch fade-in" : "av-player fade-in"}>
+      {touch ? (
+        // Táctil (SPEC 14): sin HUD ni navbar; pads fuera del canvas y barra bajo ellos
+        <div className="touch-stage">
+          {crt}
+          <TouchPad controls={touch} active={phase === "playing"} />
+          <div className="touch-bar touch-bar-l">
+            {pauseButton}
+            {endButton}
+          </div>
+          <div className="touch-bar touch-bar-r" ref={skinMenuRef}>
+            {realGame?.skins && (
+              <>
+                <button
+                  className="btn"
+                  aria-expanded={skinMenu}
+                  aria-controls="touch-skin-menu"
+                  onClick={() => {
+                    // Elegir skin jugando haría perder la partida: se pausa al abrir
+                    if (!skinMenu) setPhase(pausePhase);
+                    setSkinMenu(!skinMenu);
+                  }}
+                >
+                  SKIN
+                </button>
+                {skinMenu && (
+                  <div id="touch-skin-menu" className="touch-skin-menu">
+                    <SkinPicker
+                      gameId={game.id}
+                      swatches={realGame.skins}
+                      value={skin}
+                      onChange={(next) => {
+                        setSkin(next);
+                        setSkinMenu(false);
+                      }}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+            {exitLink}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="player-hud">
+            <div className="flex flex-wrap gap-6">
+              <div className="hud-stat">
+                <div className="l">Jugador</div>
+                <div className="v text-ink!">{name}</div>
+              </div>
+              <div className="hud-stat">
+                <div className="l">Puntuación</div>
+                <div className="v">{score.toLocaleString("es-ES")}</div>
+              </div>
+              <div className="hud-stat lives">
+                <div className="l">Vidas</div>
+                <div className="v">{"♥ ".repeat(lives).trim() || "—"}</div>
+              </div>
+              <div className="hud-stat level">
+                <div className="l">Nivel</div>
+                <div className="v">{String(level).padStart(2, "0")}</div>
+              </div>
+            </div>
+            <div className="hud-actions">
+              {pauseButton}
+              {endButton}
+              {exitLink}
+            </div>
+          </div>
+
+          {/* Fuera del CRT: en ready, un clic dentro empieza la partida */}
+          {realGame?.skins && (
+            <SkinPicker
+              gameId={game.id}
+              swatches={realGame.skins}
+              value={skin}
+              onChange={(next) => {
+                setSkin(next);
+                // Jugando, el foco sale del selector: flechas y Espacio vuelven al juego.
+                // Mover el foco no dispara el blur de window, así que no pausa.
+                if (phase === "playing" && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+              }}
+            />
+          )}
+
+          {crt}
+        </>
+      )}
 
       {phase === "over" && (
         <div className="modal-bd">
