@@ -1,4 +1,4 @@
-# Contrato juego ↔ plataforma (estado tras SPEC 05, SPEC 06 y SPEC 10)
+# Contrato juego ↔ plataforma (estado tras SPEC 05, SPEC 06, SPEC 10 y SPEC 14)
 
 Resumen de lo que un juego real hereda sin decidir nada. Si el código actual difiere, manda el código y hay que avisar al usuario.
 
@@ -15,6 +15,7 @@ Resumen de lo que un juego real hereda sin decidir nada. Si el código actual di
 9. Base de datos
 10. Trampas conocidas
 11. Skins
+12. Controles táctiles
 
 ## 1. Piezas y archivos
 
@@ -26,9 +27,10 @@ Resumen de lo que un juego real hereda sin decidir nada. Si el código actual di
 | Paletas del juego | `app/games/<id>/skins.ts` | Nuevo. `<X>Skin` y `<X>_SKINS: Record<SkinId, <X>Skin>`. |
 | Motor | `app/games/<id>/engine.ts` | Nuevo. TypeScript sin React. |
 | Canvas | `app/games/<id>/<Nombre>Canvas.tsx` | Nuevo, `"use client"`. Copia el patrón de `AsteroidsCanvas.tsx`. |
-| Registro | `app/games/registry.ts` | Añade `<id>: { Canvas, controls, skins }`, con `skins` derivado de `<X>_SKINS`. |
+| Registro | `app/games/registry.ts` | Añade `<id>: { Canvas, controls, skins, touch }`, con `skins` derivado de `<X>_SKINS`. `touch` es obligatorio en juegos nuevos. |
 | Teclado | `app/games/keyboard.ts` | Usa `SCROLL_KEYS` e `isForeignKey`. |
-| Reproductor | `app/components/GamePlayer.tsx`, `SkinPicker.tsx` | No cambian salvo ampliación del contrato. El selector aparece solo con `skins` en el registro. |
+| Mando táctil | `app/games/touch.ts`, `app/components/TouchPad.tsx`, `app/lib/use-coarse-pointer.ts` | Usa `TouchControls` en el registro. No cambian. |
+| Reproductor | `app/components/GamePlayer.tsx`, `SkinPicker.tsx` | No cambian salvo ampliación del contrato. El selector aparece solo con `skins` en el registro; el mando, solo con `touch` y `(pointer: coarse)`. |
 | Skin elegida | `app/lib/skin-store.ts` (`av_skins`) | No cambia. `useGameSkin(gameId)` lo usa `GamePlayer`. |
 | Visibilidad | tabla `games` | Fila nueva vía migración. |
 | Puntuaciones | tabla `scores`, vista `leaderboard`, `app/lib/leaderboard.ts` | No cambian. Funcionan solos al estar en `GAME_REGISTRY` y en `games`. |
@@ -93,6 +95,7 @@ export interface GameDefinition {
   controls: { keys: string; action: string }[]; // pantalla previa; keys separadas por espacio → un <kbd> cada una
   initialStats?: GameStats;                     // si falta, { score: 0, lives: 3, level: 1 }
   skins?: Record<SkinId, SkinSwatch>;           // muestras del selector; sin ellas no hay selector
+  touch?: TouchControls;                        // mando táctil; sin él no hay mando (obligatorio en juegos nuevos, § 12)
 }
 export const GAME_REGISTRY: Partial<Record<string, GameDefinition>>;
 ```
@@ -104,12 +107,13 @@ Estar en el registro decide: partida real (vs. simulación con `setInterval`), p
 - `SCROLL_KEYS`: `ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`, `Space`. Si el juego usa otra tecla que desplace la página, se amplía aquí (afecta también a `GamePlayer` en `ready`).
 - `isForeignKey(e)`: Ctrl/Alt/Meta o foco en input/textarea/select/contentEditable → la tecla no es del juego.
 - Reservadas por `GamePlayer`: `Space` en `ready` (empieza; no debe disparar), `P` en `playing`/`paused` (pausa/reanuda). Un juego no puede usar P para otra cosa sin ampliar el contrato.
+- El mando táctil despacha `KeyboardEvent` sintéticos en `window` (`isTrusted` = `false`). Un motor no debe filtrar por `e.isTrusted` ni leer teclas por otra vía que `keydown`/`keyup` en `window`.
 
 ## 7. Fases en `GamePlayer`
 
 | Fase | Pantalla | Salida |
 | --- | --- | --- |
-| `ready` | Controles del registro + "PULSA ESPACIO PARA EMPEZAR". PAUSA y FIN deshabilitados. | Espacio o clic en el CRT → `playing` |
+| `ready` | Controles del registro + "PULSA ESPACIO PARA EMPEZAR" (en táctil: `touch.controls` + "TOCA PARA EMPEZAR"). PAUSA y FIN deshabilitados. | Espacio o clic en el CRT → `playing` |
 | `playing` | Juego | PAUSA, P, `blur` o `visibilitychange` oculto → `paused`; FIN o `onGameOver` → `over` |
 | `paused` | Último frame + overlay "EN PAUSA" | REANUDAR o P → `playing`; FIN → `over` |
 | `over` | GAME OVER en canvas + modal FIN DEL JUEGO | JUGAR DE NUEVO → `playing` (sin pantalla previa) |
@@ -175,3 +179,26 @@ Reglas de dibujo:
 - Brillo agrupado: cada grupo de dibujo fija `shadowColor`/`shadowBlur` de forma explícita y deja `shadowBlur` a 0 al terminar. Los elementos numerosos del mismo color van en un solo trazado (un `beginPath`, un subtrazado por elemento, un `fill` o `stroke`). Las partículas no brillan.
 - Si el texto final puede caer sobre trazos claros, la skin define un velo a pantalla completa que se pinta justo antes del overlay de GAME OVER.
 - Contraste WCAG 2 sobre el fondo de la skin: texto ≥ 4,5:1 y elementos de juego ≥ 3:1, en el centro y en la esquina oscurecida por la viñeta del CRT. El brillo no cuenta como contraste.
+
+## 12. Controles táctiles (SPEC 14)
+
+Todo juego real nace con mando táctil: declara `touch` en el registro. El motor no cambia: el mando despacha las mismas teclas que el teclado.
+
+```ts
+// app/games/touch.ts
+type PadDir = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
+type PadSlot = "top" | "right" | "bottom" | "left";
+interface TouchControls {
+  dpad: PadDir[];                                   // flechas visibles de la cruceta
+  buttons: { slot: PadSlot; label: string; code: string }[]; // 0–4 en el rombo, slots sin repetir
+  controls: { keys: string; action: string }[];     // pantalla previa en táctil
+}
+```
+
+- `code` es el `e.code` que despacha (`"Space"`, `"KeyM"`, `"ArrowUp"`…). Si es una tecla nueva, se añade su `key` al mapa `KEY_OF_CODE` de `touch.ts` (sin entrada, `key` = `code`).
+- `label`: mayúsculas, pixel, ≤ 6 caracteres (cabe en el pulsador de 44 px). `controls` usa las mismas etiquetas que el mando (`◀ ▶`, `▲`, `FUEGO`…) y termina en `PAUSA` → `PAUSAR` (botón de la barra).
+- Elegir el mapeo pensando en qué hace el motor con `e.repeat`: el mando autorrepite como el teclado (`keydown` sin `repeat`, a los 200 ms con `repeat: true` y luego cada 50 ms; un solo `keyup` al soltar). Una acción que deba ocurrir una vez por toque tiene que ignorar `repeat` en el motor.
+- Ejemplos: ASTEROIDS `dpad ← → ↑` + FUEGO (`Space`, right); CAÍDA `← → ↓` + ROTAR (`ArrowUp`, right) y SOLTAR (`Space`, bottom); ARKANOID `← →` + LANZAR (`Space`, right) y SONIDO (`KeyM`, top); SNAKE `← → ↑ ↓` sin botones.
+- Reproductor táctil (`useCoarsePointer()` = `(pointer: coarse)` y `touch` declarado): sin navbar ni HUD; CRT, cruceta y rombo fuera del canvas (debajo en vertical, a los lados en horizontal) y barra con PAUSA/REANUDAR, FIN, SKIN (menú) y SALIR. El mando solo responde en `playing`; fuera se ve atenuado. Al dejar `playing` suelta todas las teclas.
+- Consecuencias para el motor: ningún botón tapa el canvas, pero el HUD del canvas es el único que ve el jugador en táctil (puntuación, vidas, nivel deben dibujarse dentro). Dos dedos a la vez son normales (mantener ← y disparar).
+- Limitación conocida: PAUSA y FIN no responden a un segundo dedo mientras otro mantiene un botón del mando (el navegador solo genera `click` para el puntero primario).
