@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { GameCanvasProps, GamePhase } from "../types";
 import { CANVAS_HEIGHT, CANVAS_WIDTH, createSnakeEngine, type SnakeEngine } from "./engine";
 
-export function SnakeCanvas({ phase, onStats, onGameOver }: GameCanvasProps) {
+export function SnakeCanvas({ phase, skin, onStats, onGameOver }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<SnakeEngine | null>(null);
   const prevPhaseRef = useRef<GamePhase>("ready");
@@ -12,16 +12,22 @@ export function SnakeCanvas({ phase, onStats, onGameOver }: GameCanvasProps) {
   // El motor vive más que un render: siempre debe llamar a los callbacks actuales
   const handleStats = useEffectEvent(onStats);
   const handleGameOver = useEffectEvent(onGameOver);
+  // El motor nace con la skin del momento
+  const currentSkin = useEffectEvent(() => skin);
 
   // De layout por dos motivos: el motor existe antes del efecto de phase, y al
   // ocultarse la ruta se destruye a la vez que GamePlayer reinicia su estado,
   // sin un último frame que vuelva a enviar los datos de la partida abandonada
   useLayoutEffect(() => {
     if (!canvasRef.current) return;
-    const engine = createSnakeEngine(canvasRef.current, {
-      onStats: (stats) => handleStats(stats),
-      onGameOver: () => handleGameOver(),
-    });
+    const engine = createSnakeEngine(
+      canvasRef.current,
+      {
+        onStats: (stats) => handleStats(stats),
+        onGameOver: () => handleGameOver(),
+      },
+      currentSkin(),
+    );
     engineRef.current = engine;
     prevPhaseRef.current = "ready"; // un motor nuevo no tiene partida que reanudar
     return () => {
@@ -29,6 +35,11 @@ export function SnakeCanvas({ phase, onStats, onGameOver }: GameCanvasProps) {
       engineRef.current = null;
     };
   }, []);
+
+  // Cambiar de skin nunca recrea el motor
+  useEffect(() => {
+    engineRef.current?.setSkin(skin);
+  }, [skin]);
 
   useEffect(() => {
     const engine = engineRef.current;

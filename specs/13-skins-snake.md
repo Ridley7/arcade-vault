@@ -1,6 +1,6 @@
 # SPEC 13 — Skins de SNAKE
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 09, SPEC 10
 > **Fecha:** 2026-12-22
 > **Objetivo:** Dar a SNAKE sus skins `clasico`, `retro` y `neon` sobre el sistema de skins de SPEC 10, sin cambiar reglas ni ranking.

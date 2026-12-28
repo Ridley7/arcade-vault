@@ -1,6 +1,8 @@
 import { isForeignKey, SCROLL_KEYS } from "../keyboard";
 import type { GameCanvasProps, GameStats } from "../types";
 import { COLS, createSnakeRules, ROWS, stepMs, type Cell, type Dir } from "./rules";
+import type { SkinId } from "../skins";
+import { FALLBACK_FAMILY, PIXEL_FAMILY, SNAKE_SKINS, type FontSpec, type Paint } from "./skins";
 import { FRUIT_SPRITES, loadFruits } from "./sprites";
 
 export interface SnakeEngine {
@@ -8,6 +10,7 @@ export interface SnakeEngine {
   pause(): void; // detiene el bucle y vacía la cola de giros
   resume(): void; // reanuda sin contar el tiempo en pausa; conserva dir y stepAccum
   end(): void; // fuerza el fin de partida (botón FIN)
+  setSkin(skin: SkinId): void; // sin bucle activo redibuja al momento; no toca la partida
   destroy(): void; // cancela requestAnimationFrame y quita los listeners
 }
 
@@ -29,28 +32,17 @@ const KEY_DIRS: Partial<Record<string, Dir>> = {
   KeyD: "right",
 };
 
-// ── Estética ──────────────────────────────────────────────────────────────────
-// Tokens de app/globals.css
-const BG = "#0a0a0f";
-const LINE = "rgba(0, 245, 255, 0.18)";
-const INK = "#e6e9ff";
-const INK_DIM = "#8a8fb5";
-const GREEN = "#00ff88";
-const MAGENTA = "#ff006e";
-
+// ── Geometría ─────────────────────────────────────────────────────────────────
+// Colores, grosores y fuentes salen de la skin (./skins.ts)
 const CELL = 30;
 const BOARD_X = 40;
 const BOARD_Y = 60;
 const BOARD_W = COLS * CELL; // 720
 const BOARD_H = ROWS * CELL; // 510
 
-const BODY_W = 20; // deja 10 px entre dos tramos contiguos: se lee el recorrido
-const HEAD_SIZE = 26;
-const FRUIT_SIZE = 28; // lado mayor
-const GLOW = 14;
+const FRUIT_SIZE = 28; // lado mayor del sprite
 
 const HUD_Y = 36; // centro de la franja y = 20–50
-const HUD_SIZE = 14;
 
 // Ojos: avance hacia la dirección y separación a cada lado
 const EYE_FORWARD = 4;
@@ -125,6 +117,7 @@ function createGame() {
 export function createSnakeEngine(
   canvas: HTMLCanvasElement,
   callbacks: Pick<GameCanvasProps, "onStats" | "onGameOver">,
+  initialSkin: SkinId,
 ): SnakeEngine {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas 2D no disponible");
@@ -172,37 +165,54 @@ export function createSnakeEngine(
   }
 
   // ── Dibujo ──────────────────────────────────────────────────────────────────
+  // Todo sale de la skin. Cada grupo fija shadowBlur y lo deja a 0 al terminar.
+  let skin = SNAKE_SKINS[initialSkin];
+
   // Familia real de next/font: el canvas no entiende var(--pixel)
-  const pixelFamily = getComputedStyle(canvas).getPropertyValue("--pixel").trim() || "monospace";
-  const font = (size: number) => `${size}px ${pixelFamily}`;
+  const pixelFamily = getComputedStyle(canvas).getPropertyValue("--pixel").trim() || FALLBACK_FAMILY;
+  const fontOf = (f: FontSpec) => `${f.px}px ${f.family === PIXEL_FAMILY ? pixelFamily : f.family}`;
+
+  // Brillo del mismo color que la pintura
+  function glow(p: Paint) {
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = p.glow;
+  }
 
   function drawBoard() {
     ctx.save();
-    ctx.strokeStyle = LINE;
-    ctx.lineWidth = 1;
-    ctx.globalAlpha = 0.45; // cuadrícula tenue
-    ctx.beginPath();
-    for (let c = 1; c < COLS; c++) {
-      const x = BOARD_X + c * CELL + 0.5;
-      ctx.moveTo(x, BOARD_Y);
-      ctx.lineTo(x, BOARD_Y + BOARD_H);
+    const { grid, border } = skin;
+    if (grid) {
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = grid.color;
+      ctx.lineWidth = grid.lineWidth;
+      ctx.globalAlpha = grid.alpha;
+      ctx.beginPath();
+      for (let c = 1; c < COLS; c++) {
+        const x = BOARD_X + c * CELL + 0.5;
+        ctx.moveTo(x, BOARD_Y);
+        ctx.lineTo(x, BOARD_Y + BOARD_H);
+      }
+      for (let r = 1; r < ROWS; r++) {
+        const y = BOARD_Y + r * CELL + 0.5;
+        ctx.moveTo(BOARD_X, y);
+        ctx.lineTo(BOARD_X + BOARD_W, y);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
-    for (let r = 1; r < ROWS; r++) {
-      const y = BOARD_Y + r * CELL + 0.5;
-      ctx.moveTo(BOARD_X, y);
-      ctx.lineTo(BOARD_X + BOARD_W, y);
-    }
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = border.color;
+    ctx.lineWidth = border.lineWidth;
+    glow(border);
     ctx.strokeRect(BOARD_X - 1, BOARD_Y - 1, BOARD_W + 2, BOARD_H + 2);
+    ctx.shadowBlur = 0;
     ctx.restore();
   }
 
-  // Sin imagen, un círculo magenta
+  // Sin imagen, la forma de la skin
   function drawFruit(cell: Cell, spriteIndex: number) {
     const { x, y } = cellCenter(cell);
-    if (sprites === "ready") {
+    const { fruit } = skin;
+    if (fruit.sprites && sprites === "ready") {
       const { sx, sy, sw, sh } = FRUIT_SPRITES[spriteIndex];
       const scale = FRUIT_SIZE / Math.max(sw, sh);
       const w = sw * scale;
@@ -211,53 +221,70 @@ export function createSnakeEngine(
       ctx.drawImage(fruits, sx, sy, sw, sh, x - w / 2, y - h / 2, w, h);
       return;
     }
-    ctx.fillStyle = MAGENTA;
+    ctx.save();
+    ctx.fillStyle = fruit.color;
+    ctx.strokeStyle = fruit.color;
+    ctx.lineWidth = fruit.lineWidth;
+    glow(fruit);
     ctx.beginPath();
-    ctx.arc(x, y, FRUIT_SIZE / 2 - 3, 0, Math.PI * 2);
-    ctx.fill();
+    if (fruit.shape === "diamond") {
+      ctx.moveTo(x, y - fruit.radius);
+      ctx.lineTo(x + fruit.radius, y);
+      ctx.lineTo(x, y + fruit.radius);
+      ctx.lineTo(x - fruit.radius, y);
+      ctx.closePath();
+    } else {
+      ctx.arc(x, y, fruit.radius, 0, Math.PI * 2);
+    }
+    if (fruit.shape === "ring") ctx.stroke();
+    else ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.restore();
   }
 
-  // Tubo de neón continuo. El cuerpo es un solo trazado: shadowBlur se aplica
-  // una vez, mida lo que mida la serpiente.
+  // Un solo trazado: shadowBlur se aplica una vez, mida lo que mida la serpiente
   function drawBody(snake: readonly Cell[]) {
+    const { body } = skin;
     ctx.save();
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
+    ctx.lineJoin = body.join;
+    ctx.lineCap = body.cap;
     ctx.beginPath();
     snake.forEach((cell, i) => {
       const { x, y } = cellCenter(cell);
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
-    ctx.strokeStyle = GREEN;
-    ctx.lineWidth = BODY_W;
-    ctx.shadowColor = GREEN;
-    ctx.shadowBlur = GLOW;
+    ctx.strokeStyle = body.color;
+    ctx.lineWidth = body.width;
+    glow(body);
     ctx.stroke();
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = "rgba(10, 10, 15, 0.4)"; // núcleo oscuro, como las piezas de CAÍDA
-    ctx.lineWidth = BODY_W - 12;
-    ctx.stroke();
+    if (body.core) {
+      ctx.strokeStyle = body.core.color;
+      ctx.lineWidth = body.core.width;
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
   function drawHead(cell: Cell, dir: Dir, crashed: boolean) {
-    const head = cellCenter(cell);
+    const { head } = skin;
+    const c = cellCenter(cell);
+    const color = crashed ? head.crashed : head.color;
     ctx.save();
-    ctx.fillStyle = crashed ? MAGENTA : GREEN;
-    ctx.shadowColor = ctx.fillStyle;
-    ctx.shadowBlur = GLOW;
+    ctx.fillStyle = color;
+    glow({ color, glow: head.glow });
     ctx.beginPath();
-    ctx.roundRect(head.x - HEAD_SIZE / 2, head.y - HEAD_SIZE / 2, HEAD_SIZE, HEAD_SIZE, 8);
+    ctx.roundRect(c.x - head.size / 2, c.y - head.size / 2, head.size, head.size, head.radius);
     ctx.fill();
     ctx.shadowBlur = 0;
 
     const { x: fx, y: fy } = FACING[dir];
-    ctx.fillStyle = BG;
+    ctx.fillStyle = head.eye;
     ctx.beginPath();
     for (const side of [-EYE_SIDE, EYE_SIDE]) {
-      const x = head.x + fx * EYE_FORWARD + fy * side;
-      const y = head.y + fy * EYE_FORWARD + fx * side;
+      const x = c.x + fx * EYE_FORWARD + fy * side;
+      const y = c.y + fy * EYE_FORWARD + fx * side;
       ctx.rect(x - 2.5, y - 2.5, 5, 5);
     }
     ctx.fill();
@@ -266,42 +293,71 @@ export function createSnakeEngine(
 
   // Etiqueta tenue y valor claro en una línea. x es el borde o el centro según align
   function drawStat(label: string, value: string, x: number, align: "left" | "center" | "right") {
+    const { hud } = skin;
     const text = `${label} `;
     const labelW = ctx.measureText(text).width;
     const total = labelW + ctx.measureText(value).width;
     const left = align === "left" ? x : align === "right" ? x - total : x - total / 2;
-    ctx.fillStyle = INK_DIM;
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = hud.label;
     ctx.fillText(text, left, HUD_Y);
-    ctx.fillStyle = INK;
+    ctx.fillStyle = hud.value.color;
+    glow(hud.value);
     ctx.fillText(value, left + labelW, HUD_Y);
+    ctx.shadowBlur = 0;
   }
 
   function drawHud(score: number, level: number, eaten: number) {
-    ctx.font = font(HUD_SIZE);
+    ctx.save();
+    ctx.font = fontOf(skin.font.hud);
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     drawStat("PUNTOS", formatScore(score), BOARD_X, "left");
     drawStat("NIVEL", formatLevel(level), CANVAS_WIDTH / 2, "center");
     drawStat("FRUTAS", String(eaten), BOARD_X + BOARD_W, "right");
+    ctx.restore();
   }
 
   function drawVeil() {
-    ctx.fillStyle = "rgba(10, 10, 15, 0.7)";
+    ctx.fillStyle = skin.veil;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
   }
 
-  function drawResult(title: string, glow: string, score: number) {
+  // Contorno del color del fondo, sin brillo: se lee aunque la cabeza quede debajo
+  function outlineText(text: string, x: number, y: number) {
+    const { outline } = skin.result;
+    if (!outline) return;
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = outline.color;
+    ctx.lineWidth = outline.width;
+    ctx.lineJoin = "round";
+    ctx.strokeText(text, x, y);
+  }
+
+  function drawResult(title: string, glowColor: string, score: number) {
+    const { result } = skin;
+    const x = CANVAS_WIDTH / 2;
+    const titleY = CANVAS_HEIGHT / 2 - 22;
+    const subY = CANVAS_HEIGHT / 2 + 26;
+    const sub = `PUNTAJE: ${formatScore(score)}`;
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = INK;
-    ctx.shadowColor = glow;
-    ctx.shadowBlur = 18;
-    ctx.font = font(32);
-    ctx.fillText(title, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 22);
+
+    ctx.font = fontOf(skin.font.title);
+    outlineText(title, x, titleY);
+    ctx.fillStyle = result.title;
+    ctx.shadowColor = glowColor;
+    ctx.shadowBlur = result.blur;
+    ctx.fillText(title, x, titleY);
     ctx.shadowBlur = 0;
-    ctx.font = font(14);
-    ctx.fillText(`PUNTAJE: ${formatScore(score)}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 26);
+
+    ctx.font = fontOf(skin.font.sub);
+    outlineText(sub, x, subY);
+    ctx.fillStyle = result.sub.color;
+    glow(result.sub);
+    ctx.fillText(sub, x, subY);
+    ctx.shadowBlur = 0;
     ctx.restore();
   }
 
@@ -310,12 +366,13 @@ export function createSnakeEngine(
     const { over, state } = game;
     const { snake, dir, fruit, fruitSprite, eaten, score, level, outcome } = state;
 
-    ctx.fillStyle = BG;
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = skin.background;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     if (sprites === "loading" && !over) {
-      ctx.fillStyle = INK;
-      ctx.font = font(HUD_SIZE);
+      ctx.fillStyle = skin.hud.value.color;
+      ctx.font = fontOf(skin.font.hud);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("CARGANDO…", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2);
@@ -329,12 +386,12 @@ export function createSnakeEngine(
     if (over) drawVeil();
     drawHead(snake[0], dir, outcome === "crashed"); // sobre el velo: señala dónde acabó
 
-    if (outcome === "completed") drawResult("¡COMPLETADO!", GREEN, score);
-    else if (over) drawResult("GAME OVER", MAGENTA, score);
+    if (outcome === "completed") drawResult("¡COMPLETADO!", skin.result.glowCompleted, score);
+    else if (over) drawResult("GAME OVER", skin.result.glowOver, score);
   }
 
   // Si la fuente pixel aún no estaba lista, se redibuja al cargar
-  document.fonts.load(font(HUD_SIZE)).then(draw, () => {});
+  document.fonts.load(fontOf(skin.font.hud)).then(draw, () => {});
 
   // ── Bucle ───────────────────────────────────────────────────────────────────
   function emitStats() {
@@ -411,6 +468,12 @@ export function createSnakeEngine(
       unlisten();
       draw();
       emitStats();
+    },
+
+    // No toca la partida, la cola de giros, los listeners ni el bucle
+    setSkin(next) {
+      skin = SNAKE_SKINS[next];
+      if (rafId === null) draw(); // antes de empezar, en pausa o tras terminar; si no, el siguiente frame
     },
 
     destroy() {

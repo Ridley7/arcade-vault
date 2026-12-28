@@ -6,6 +6,7 @@ import { ASTEROIDS_SKINS } from "./asteroids/skins";
 import { CaidaCanvas } from "./caida/CaidaCanvas";
 import { CAIDA_SKINS } from "./caida/skins";
 import { SnakeCanvas } from "./snake/SnakeCanvas";
+import { SNAKE_SKINS } from "./snake/skins";
 import { SKIN_IDS, type SkinId, type SkinSwatch } from "./skins";
 import type { TouchControls } from "./touch";
 import type { GameCanvasProps, GameStats } from "./types";
